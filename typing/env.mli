@@ -61,6 +61,10 @@ val diff: t -> t -> Ident.t list
 (* approximation to the preimage equivalence class of [find_type] *)
 val same_type_declarations: t -> t -> bool
 
+val equations_above: int -> t -> (Path.t * type_declaration) list
+val equations_at: int -> t -> (Path.t * type_declaration) list
+val rescope_equations: Path.t list -> int -> t -> t
+
 val get_env_level : t -> staging_level
 val with_level: staging_level -> t -> t
 val with_level_up: t -> t
@@ -323,6 +327,7 @@ val bound_class: string -> t -> bool
 val bound_cltype: string -> t -> bool
 
 val make_copy_of_types: t -> (t -> t)
+val make_copy_of_types_and_modules: t -> (t -> t)
 
 (* Insertion by identifier *)
 

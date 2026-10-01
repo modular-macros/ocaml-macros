@@ -522,6 +522,7 @@ type t = {
   not_aliasable: unit Ident.tbl;
   summary: summary;
   local_constraints: type_declaration Path.Map.t;
+  local_constraint_levels: int Path.Map.t;
   id_pairs: (Ident.Unscoped.t * Ident.Unscoped.t) list;
   flags: int;
   env_staging_level: staging_level;
@@ -701,7 +702,39 @@ let lookup_error loc env err =
 let same_type_declarations e1 e2 =
   e1.types == e2.types &&
   e1.modules == e2.modules &&
-  e1.local_constraints == e2.local_constraints
+  e1.local_constraints == e2.local_constraints &&
+  e1.env_staging_level = e2.env_staging_level
+
+let equations_above level env =
+  Path.Map.fold
+    (fun path l acc ->
+       if l <= level then acc
+       else
+         match Path.Map.find_opt path env.local_constraints with
+         | Some decl -> (path, decl) :: acc
+         | None -> acc)
+    env.local_constraint_levels []
+
+let equations_at level env =
+  Path.Map.fold
+    (fun path l acc ->
+       if l <> level then acc
+       else
+         match Path.Map.find_opt path env.local_constraints with
+         | Some decl -> (path, decl) :: acc
+         | None -> acc)
+    env.local_constraint_levels []
+
+let rescope_equations paths scope env =
+  let rescope decl =
+    { decl with
+      type_expansion_scope = Int.max scope decl.type_expansion_scope }
+  in
+  { env with
+    local_constraints =
+      List.fold_left
+        (fun m path -> Path.Map.update path (Option.map rescope) m)
+        env.local_constraints paths }
 
 let same_constr = ref (fun _ _ _ -> assert false)
 
@@ -743,6 +776,7 @@ let empty = {
   modules = IdTbl.empty; modtypes = IdTbl.empty;
   classes = IdTbl.empty; cltypes = IdTbl.empty;
   summary = Env_empty; local_constraints = Path.Map.empty;
+  local_constraint_levels = Path.Map.empty;
   id_pairs = [];
   flags = 0;
   not_aliasable = Ident.empty;
@@ -1204,15 +1238,20 @@ let type_of_cstr path = function
       end
   | _ -> assert false
 
+let equation_usable path env =
+  match Path.Map.find_opt path env.local_constraint_levels with
+  | Some level -> level <= env.env_staging_level
+  | None -> true
+
 let rec find_type_data path env =
-  match Path.Map.find path env.local_constraints with
-  | decl ->
+  match Path.Map.find_opt path env.local_constraints with
+  | Some decl when equation_usable path env ->
     {
       tda_declaration = decl;
       tda_descriptions = Type_abstract (Btype.type_origin decl);
       tda_shape = Shape.leaf decl.type_uid;
     }
-  | exception Not_found -> begin
+  | _ -> begin
       match path with
       | Pident id -> IdTbl.find_same id env.types
       | Pdot(p, s) ->
@@ -1605,6 +1644,56 @@ let make_copy_of_types env0 =
      (*if env.values != env0.values then fatal_error "Env.make_copy_of_types";*)
      {env with values; summary = Env_copy_types env.summary}
   )
+
+let make_copy_of_types_and_modules env0 =
+  let memo = Hashtbl.create 16 in
+  let copy t =
+    try
+      Hashtbl.find memo (get_id t)
+    with Not_found ->
+      let t2 = Subst.type_expr Subst.identity t in
+      Hashtbl.add memo (get_id t) t2;
+      t2
+  in
+  let copy_value vda =
+    let desc = vda.vda_description in
+    { vda with vda_description = { desc with val_type = copy desc.val_type } }
+  in
+  let rec copy_module mda =
+    match mda.mda_declaration.Subst.Lazy.mdl_type with
+    | Subst.Lazy.MtyL_alias _ -> mda
+    | MtyL_ident _ | MtyL_signature _ | MtyL_functor _ ->
+        let mc = mda.mda_components in
+        let comps =
+          match get_components_res mc with
+          | Ok (Structure_comps sc) ->
+              Ok (Structure_comps
+                    { sc with
+                      comp_values = NameMap.map copy_value sc.comp_values;
+                      comp_modules = NameMap.map copy_module sc.comp_modules })
+          | (Ok (Functor_comps _) | Error _) as comps -> comps
+        in
+        { mda with
+          mda_components =
+            { mc with comps = Lazy_backtrack.create_forced comps } }
+  in
+  let values =
+    IdTbl.map
+      (function
+        | Val_unbound _ as entry -> entry
+        | Val_bound vda -> Val_bound (copy_value vda))
+      env0.values
+  in
+  let modules =
+    IdTbl.map
+      (function
+        | Mod_local mda -> Mod_local (copy_module mda)
+        | (Mod_persistent | Mod_unbound _) as entry -> entry)
+      env0.modules
+  in
+  (fun env ->
+     {env with values; modules; summary = Env_copy_types env.summary})
+
 
 (* Iter on an environment (ignoring the body of functors and
    not yet evaluated structures) *)
@@ -2396,7 +2485,9 @@ let add_module_lazy ~update_summary id presence mty env =
 
 let add_local_constraint path info env =
   { env with
-    local_constraints = Path.Map.add path info env.local_constraints }
+    local_constraints = Path.Map.add path info env.local_constraints;
+    local_constraint_levels =
+      Path.Map.add path env.env_staging_level env.local_constraint_levels }
 
 type local_equations = Types.type_declaration Path.Map.t
 let freeze_local_equations env = env.local_constraints
@@ -3671,6 +3762,7 @@ let keep_only_summary env =
        empty with
        summary = env.summary;
        local_constraints = env.local_constraints;
+       local_constraint_levels = env.local_constraint_levels;
        flags = env.flags;
       }
     in
@@ -3684,6 +3776,7 @@ let env_of_only_summary env_from_summary env =
   let new_env = env_from_summary env.summary Subst.identity in
   { new_env with
     local_constraints = env.local_constraints;
+    local_constraint_levels = env.local_constraint_levels;
     flags = env.flags;
   }
 

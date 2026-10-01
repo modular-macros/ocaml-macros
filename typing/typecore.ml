@@ -4406,6 +4406,49 @@ type type_function_result_param =
   has_poly : bool;
 }
 
+let mentions_equations env equations ty =
+  let related = ref Path.Set.empty and any = ref false in
+  List.iter
+    (fun (path, decl) ->
+       related := Path.Set.add path !related;
+       match decl.type_manifest with
+       | None -> any := true
+       | Some rhs ->
+           let visited = ref TypeSet.empty in
+           let rec collect ty =
+             if not (TypeSet.mem ty !visited) then begin
+               visited := TypeSet.add ty !visited;
+               (match get_desc ty with
+                | Tvar _ | Tunivar _ -> any := true
+                | Tconstr (p, _, _) -> related := Path.Set.add p !related
+                | _ -> ());
+               Btype.iter_type_expr collect ty
+             end
+           in
+           collect rhs)
+    equations;
+  equations <> [] &&
+  (!any ||
+   let visited = ref TypeSet.empty in
+   let exception Found in
+   let rec visit ty =
+     (match get_abbrev ty with
+      | Some { abbr_path; _ } when Path.Set.mem abbr_path !related ->
+          raise Found
+      | Some _ | None -> ());
+     let ty = expand_head env ty in
+     if not (TypeSet.mem ty !visited) then begin
+       visited := TypeSet.add ty !visited;
+       (match get_desc ty with
+        | Tconstr (p, _, _) when Path.Set.mem p !related -> raise Found
+        | _ -> ());
+       Btype.iter_type_expr visit ty
+     end
+   in
+   match visit ty with () -> false | exception Found -> true)
+
+let fresh_copy ty = Subst.type_expr (Subst.for_saving Subst.identity) ty
+
 let check_env_mode loc accepted err env =
   if not (List.mem (Env.get_env_mode env) accepted) then
     Error.log_and_raise loc env err
@@ -5709,10 +5752,35 @@ and type_expect_
       let to_unify = Predef.type_expr ty in
       with_explanation (fun () ->
         unify_exp_types loc env to_unify (generic_instance ty_expected));
-      let body =
-        type_expect (Env.with_mode M_Q (Env.with_level_up env))
-          e (mk_expected ty)
+      let level = Env.get_env_level env in
+      let reentered = Env.equations_at (level + 1) env in
+      let type_body () =
+        if reentered = [] then
+          type_expect (Env.with_mode M_Q (Env.with_level_up env))
+            e (mk_expected ty)
+        else begin
+          let expected, body =
+            with_local_level begin fun () ->
+              let env =
+                Env.rescope_equations (List.map fst reentered)
+                  (get_current_level ()) env
+              in
+              let env = Env.make_copy_of_types_and_modules env env in
+              let expected =
+                with_local_level_generalize_structure
+                  (fun () -> instance (fresh_copy ty))
+              in
+              expected,
+              type_expect (Env.with_mode M_Q (Env.with_level_up env))
+                e (mk_expected expected)
+            end
+          in
+          unify_exp_types loc env (instance (fresh_copy expected))
+            (instance ty);
+          body
+        end
       in
+      let body = type_body () in
       re {
         exp_desc = Texp_quote body;
         exp_loc = loc; exp_extra = [];
@@ -5723,8 +5791,36 @@ and type_expect_
   | Pexp_splice e ->
       check_env_mode loc [Types.M_C ; Types.M_Q] Splice_in_splice env;
       let lowered = Env.with_mode M_S (Env.with_level_down env) in
+      let held = Env.equations_at (Env.get_env_level env) env in
       let body =
-        type_expect lowered e (mk_expected (Predef.type_expr ty_expected))
+        let equations =
+          Env.equations_above (Env.get_env_level lowered) lowered in
+        if held <> [] then begin
+          let body =
+            if mentions_equations lowered equations ty_expected
+            then type_exp lowered e
+            else
+              type_expect lowered e
+                (mk_expected (Predef.type_expr (fresh_copy ty_expected)))
+          in
+          let scope =
+            List.fold_left
+              (fun s (_, decl) -> Int.min s decl.type_expansion_scope)
+              Ident.highest_scope held
+          in
+          lower_variables_only env (scope - 1) body.exp_type;
+          unify_exp_types loc env (instance (duplicate_type body.exp_type))
+            (instance (Predef.type_expr ty_expected));
+          body
+        end else
+        if not (mentions_equations lowered equations ty_expected) then
+          type_expect lowered e (mk_expected (Predef.type_expr ty_expected))
+        else begin
+          let body = type_exp lowered e in
+          unify_exp_types loc env body.exp_type
+            (instance (Predef.type_expr ty_expected));
+          body
+        end
       in
       re {
         exp_desc = Texp_splice body;
