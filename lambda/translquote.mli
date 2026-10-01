@@ -16,3 +16,14 @@
 val const : 'a -> Lambda.lambda
 
 val quote_expression : Lambda.lambda -> Lambda.lambda
+
+val transl_close_function :
+  Location.t -> Ident.Set.t -> (Ident.t Ident.Map.t -> Lambda.lambda) ->
+  Ident.t list * Ident.t list * Lambda.lambda
+val close_quoted : Ident.t Ident.Map.t -> Lambda.lambda -> Lambda.lambda
+
+val quote_module_holes : Lambda.lambda -> Lambda.lambda
+
+val fill_holes : Lambda.lambda -> Lambda.lambda array -> Lambda.lambda
+
+val number_holes : Lambda.lambda -> Lambda.lambda

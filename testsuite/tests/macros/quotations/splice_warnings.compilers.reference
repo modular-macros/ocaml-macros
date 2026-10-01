@@ -1,0 +1,5 @@
+File "splice_warnings.ml", line 11, characters 47-53:
+11 | let x = $(let f = fun y -> y + 1 [@@inline] [@@inline] in ignore (f 1); << 1 >>)
+                                                    ^^^^^^
+Warning 54 [duplicated-attribute]: the inline attribute is used more than once
+  on this expression

@@ -733,6 +733,9 @@ let next_raise_count () =
 let reset_raise_count () =
   raise_count := 0
 
+let reserve_raise_count n =
+  if n > !raise_count then raise_count := n
+
 (* Anticipated staticraise, for guards *)
 let staticfail = Lstaticraise (0,[])
 
@@ -1160,6 +1163,22 @@ let find_exact_application kind ~arity args =
           else Some (List.map (fun cst -> Lconst cst) const_args)
       | _ -> None
       end
+
+let fresh_static_labels lam =
+  let rec rename env lam =
+    match lam with
+    | Lstaticcatch (body, (i, vars), handler) ->
+        let j = next_raise_count () in
+        Lstaticcatch (rename (Numbers.Int.Map.add i j env) body, (j, vars),
+                      rename env handler)
+    | Lstaticraise (i, args) ->
+        let args = List.map (rename env) args in
+        (match Numbers.Int.Map.find_opt i env with
+         | Some j -> Lstaticraise (j, args)
+         | None -> reserve_raise_count i; Lstaticraise (i, args))
+    | _ -> shallow_map (rename env) lam
+  in
+  rename Numbers.Int.Map.empty lam
 
 let reset () =
   raise_count := 0

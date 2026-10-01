@@ -92,9 +92,10 @@
  (modules
     ;; bytecomp/
     bytegen bytelibrarian bytelink bytepackager emitcode printinstr
+    emit_cmo static_holes static_replies static_report
 
     ;; driver/
-    errors compile maindriver
+    errors static_link compile maindriver
  ))
 
 (library

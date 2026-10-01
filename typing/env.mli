@@ -74,6 +74,9 @@ val with_mode: staging_mode -> t -> t
 
 val describe_level : staging_level -> string
 
+val get_unit_has_top_level_splice : unit -> bool
+val set_unit_has_top_level_splice : bool -> unit
+
 type type_descr_kind =
   (label_description, constructor_description) type_kind
 
@@ -162,8 +165,8 @@ val try_normalize_modtype_path: t -> Path.t -> Path.t option
 (* Normalize a module type path, returns None if the path did not change *)
 
 val reset_required_globals: unit -> unit
-val get_required_globals: unit -> Ident.t list
-val add_required_global: Ident.t -> unit
+val get_required_globals: compile_time:bool -> Ident.t list
+val add_required_global: Ident.t -> t -> unit
 
 val has_local_constraints: t -> bool
 
@@ -375,6 +378,7 @@ val persistent_structures_of_dir : Load_path.Dir.t -> Misc.Stdlib.String.Set.t
 
 val register_stage_units : static:Misc.Stdlib.String.Set.t -> unit
 val reset_stage_units : unit -> unit
+val is_static_stage_unit : string -> bool
 
 (* [filter_non_loaded_persistent f env] removes all the persistent
    structures that are not yet loaded and for which [f] returns

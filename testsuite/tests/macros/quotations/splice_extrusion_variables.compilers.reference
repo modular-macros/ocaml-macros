@@ -1,0 +1,5 @@
+File "splice_extrusion_variables.ml", lines 12-14, characters 4-6:
+12 | ....let r = ref << 0 >> in
+13 |     let _ = << fun x y -> $(r := << x + y >>; << 0 >>) >> in
+14 |     !r.
+Error: The code built by this splice has variables escaping a quotation's scope: x, y.

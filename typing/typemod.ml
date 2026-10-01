@@ -82,6 +82,7 @@ type error =
   | Cannot_alias of Path.t
   | Val_in_structure
   | Unexpected_hole
+  | Compile_time_code_in_recursive_module
 
 exception Error_forward of Location.error
 exception Errors of Location.t * Typing_recovery.Error_set.t
@@ -233,6 +234,19 @@ let type_module_type_of_fwd :
     (Env.t -> Parsetree.module_expr ->
       Typedtree.module_expr * Types.module_type) ref
   = ref (fun _env _m -> assert false)
+
+let check_no_compile_time_code_in_recursive_module env
+    (me : Typedtree.module_expr) =
+  let found loc =
+    Error.log_and_raise loc env Compile_time_code_in_recursive_module
+  in
+  let expr iter (e : Typedtree.expression) =
+    match e.exp_desc with
+    | Texp_splice { spl_top_level = true; _ } -> found e.exp_loc
+    | _ -> Tast_iterator.default_iterator.expr iter e
+  in
+  let iter = { Tast_iterator.default_iterator with expr } in
+  iter.module_expr iter me
 
 (* Additional validity checks on type definitions arising from
    recursive modules *)
@@ -2487,7 +2501,7 @@ and type_module_aux ~alias ~strengthen ~funct_body anchor env smod =
       let shape = if alias && aliasable then Shape.alias shape else shape in
       let md =
         if alias && aliasable then
-          (Env.add_required_global (Path.head path); md)
+          (Env.add_required_global (Path.head path) env; md)
         else begin
           let mty =
             if strengthen then
@@ -3061,6 +3075,7 @@ and type_str_item ~names ~toplevel ~funct_body anchor env shape_map
                         (anchor_recmodule id) newenv smodl
                    )
                in
+               check_no_compile_time_code_in_recursive_module newenv modl;
                let mty' =
                  enrich_module_type anchor name.txt modl.mod_type newenv
                in
@@ -3885,6 +3900,10 @@ let report_error ~loc _env = function
   | Unexpected_hole ->
       Location.errorf ~loc
         "Uninterpreted module wildcard %a." Style.inline_code "_"
+  | Compile_time_code_in_recursive_module ->
+      Location.errorf ~loc
+        "Compile-time code cannot appear in a recursive module.@ \
+         Move it to a module outside the recursive definition."
 
 let report_error env ~loc err =
   Printtyp.wrap_printing_env ~error:true env

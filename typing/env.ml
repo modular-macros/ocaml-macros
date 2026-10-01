@@ -956,6 +956,10 @@ let set_current_unit = Current_unit.set
 let get_current_unit = Current_unit.get
 let get_current_unit_name = Current_unit.Name.get
 
+let unit_has_top_level_splice = ref false
+let get_unit_has_top_level_splice () = !unit_has_top_level_splice
+let set_unit_has_top_level_splice b = unit_has_top_level_splice := b
+
 let find_same_module id tbl =
   match IdTbl.find_same id tbl with
   | x -> x
@@ -1465,12 +1469,18 @@ let shape_or_leaf uid = function
   | Some shape -> shape
 
 let required_globals = s_ref []
-let reset_required_globals () = required_globals := []
-let get_required_globals () = !required_globals
-let add_required_global id =
+let compile_time_required_globals = s_ref []
+let required_globals_of ~compile_time =
+  if compile_time then compile_time_required_globals else required_globals
+let reset_required_globals () =
+  required_globals := [];
+  compile_time_required_globals := []
+let get_required_globals ~compile_time = !(required_globals_of ~compile_time)
+let add_required_global id env =
+  let globals = required_globals_of ~compile_time:(get_env_level env < 0) in
   if Ident.global id && not !Clflags.no_alias_deps
-  && not (List.exists (Ident.same id) !required_globals)
-  then required_globals := id :: !required_globals
+  && not (List.exists (Ident.same id) !globals)
+  then globals := id :: !globals
 
 let rec normalize_module_path ~lax env = function
   | Pident id as path when lax && Ident.persistent id ->
@@ -1495,7 +1505,7 @@ and expand_module_path ~lax env path =
       if lax || !Clflags.no_alias_deps then path' else
       let id = Path.head path in
       if Ident.global id && not (Ident.same id (Path.head path'))
-      then add_required_global id;
+      then add_required_global id env;
       path'
   | _ -> path
   with Not_found when lax
@@ -3050,6 +3060,8 @@ let register_stage_units ~static =
 
 let reset_stage_units () =
   static_stage_units := String.Set.empty
+
+let is_static_stage_unit s = String.Set.mem s !static_stage_units
 
 let rec persistent_root = function
   | Pident id -> if Ident.persistent id then Some (Ident.name id) else None

@@ -32,4 +32,6 @@ module Identifier : sig
   val free_var : t -> set_of_t
   val merge_free_vars: set_of_t -> set_of_t -> set_of_t
   val check : set_of_t -> unit
+
+  val names : set_of_t -> string list
 end

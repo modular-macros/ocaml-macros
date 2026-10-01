@@ -27,7 +27,7 @@ val add_exception_ident : Ident.t -> unit
 val remove_exception_ident : Ident.t -> unit
 
 val clear_used_primitives : unit -> unit
-val get_used_primitives: unit -> Path.t list
+val get_used_primitives: compile_time:bool -> Path.t list
 
 val check_primitive_arity :
   Location.t -> Primitive.description -> unit

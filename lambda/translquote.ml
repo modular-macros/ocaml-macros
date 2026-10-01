@@ -31,6 +31,7 @@ module Identifier = struct
   let empty = combinator "Identifier.empty"
   let free_var = combinator "Identifier.free_var"
   let new_scope = combinator "Identifier.new_scope"
+  let closed_scope = combinator "Identifier.closed_scope"
   let merge_free_vars = combinator "Identifier.merge_free_vars"
   let check = combinator "Identifier.check"
 
@@ -103,6 +104,7 @@ let scope kind vars e = apply kind [vars; Lambda.thunk (fresh_name ()) e]
 let variables vars = list (fun x -> Lvar x) vars
 let new_scope vars e = scope Identifier.new_scope (variables vars) e
 let apply_scope vars e = scope Identifier.new_scope vars e
+let closed_scope vars e = scope Identifier.closed_scope (variables vars) e
 
 let finish ~tag args fvs = seq (check fvs) (pair (mkblock ~tag args) fvs)
 
@@ -351,3 +353,93 @@ let in_source_order lam build =
     (List.fold_right bind_splice in_order (build lam)) !binders
 
 let quote_expression lam = in_source_order lam quote_lambda
+
+let rec rename_quoted subst lam =
+  let renamed id = Option.value (Ident.Map.find_opt id subst) ~default:id in
+  match lam with
+  | Lvar id -> Lvar (renamed id)
+  | Lmutvar id -> Lmutvar (renamed id)
+  | Lassign (id, e) -> Lassign (renamed id, rename_quoted subst e)
+  | Lsplice _ -> lam
+  | _ -> Lambda.shallow_map (rename_quoted subst) lam
+
+let close_quoted closing lam =
+  if Ident.Map.is_empty closing then lam else rename_quoted closing lam
+
+let transl_close_function _loc params body =
+  let params = Ident.Set.filter (fun r -> not (Ident.global r)) params in
+  let originals = Ident.Set.elements params in
+  let subst =
+    List.fold_left (fun m r -> Ident.Map.add r (Ident.rename r) m)
+      Ident.Map.empty originals
+  in
+  let fresh_vars = List.map (fun r -> Ident.Map.find r subst) originals in
+  let body = body subst in
+  let code =
+    fst (closed_scope fresh_vars
+           (body %>> fun c fvs -> seq (check fvs) (pair c fvs)))
+  in
+  (originals, fresh_vars, code)
+
+let hole_contents { sp_code; sp_args } =
+  match sp_args with
+  | [] -> sp_code
+  | _ ->
+      Lapply { ap_func = sp_code;
+               ap_args = List.map const sp_args;
+               ap_loc = Loc_unknown;
+               ap_tailcall = Default_tailcall;
+               ap_inlined = Default_inline;
+               ap_specialised = Default_specialise }
+
+let rec remove_events lam =
+  match lam with
+  | Levent (lam, _) -> remove_events lam
+  | Lsplice _ -> lam
+  | _ -> shallow_map remove_events lam
+
+let map_holes f lam =
+  let n = ref 0 in
+  let rec map lam =
+    match lam with
+    | Lsplice sp -> let i = !n in incr n; f i sp
+    | _ -> shallow_map map lam
+  in
+  let lam = map lam in
+  lam, !n
+
+let quote_module_holes lam =
+  let holes = ref [] in
+  let _, _ =
+    map_holes
+      (fun i sp ->
+         holes := (i, Ident.create_local "*hole*", sp) :: !holes;
+         Lsplice sp)
+      (remove_events lam)
+  in
+  let position (i, _, sp) =
+    match sp.sp_loc with
+    | Loc_known { loc; _ } -> loc.loc_start.pos_cnum, i
+    | Loc_unknown -> -1, i
+  in
+  let in_source_order =
+    List.sort (fun h h' -> Stdlib.compare (position h) (position h')) !holes
+  in
+  List.fold_right
+    (fun (_, c, sp) body -> Llet (Strict, Pgenval, c, hole_contents sp, body))
+    in_source_order
+    (Lprim (Pmakeblock (0, Mutable, None),
+            List.rev_map (fun (_, c, _) -> Lvar c) !holes, Loc_unknown))
+
+let number_holes lam =
+  let number i sp =
+    Lsplice { sp with sp_code = Lsequence (Lconst (const_int i), sp.sp_code) }
+  in
+  let lam, _ = map_holes number lam in
+  lam
+
+let fill_holes lam (contents : lambda array) =
+  let lam, _ =
+    map_holes (fun i _ -> Lambda.fresh_static_labels contents.(i)) lam
+  in
+  lam

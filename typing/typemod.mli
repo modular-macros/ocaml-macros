@@ -136,6 +136,7 @@ type error =
   | Cannot_alias of Path.t
   | Val_in_structure
   | Unexpected_hole
+  | Compile_time_code_in_recursive_module
 
 exception Error_forward of Location.error
 exception Errors of Location.t * Typing_recovery.Error_set.t

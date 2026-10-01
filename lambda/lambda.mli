@@ -542,6 +542,10 @@ val next_raise_count : unit -> int
 
 val reset_raise_count : unit -> unit
 
+val reserve_raise_count : int -> unit
+
+val fresh_static_labels : lambda -> lambda
+
 val staticfail : lambda (* Anticipated static failure *)
 
 (* Check anticipated failure, substitute its final value *)

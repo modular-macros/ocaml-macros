@@ -1,0 +1,216 @@
+(**************************************************************************)
+(*                                                                        *)
+(*                                 OCaml                                  *)
+(*                                                                        *)
+(*                         The OCaml programmers                          *)
+(*                                                                        *)
+(*   Copyright 2026 Institut National de Recherche en Informatique et     *)
+(*     en Automatique.                                                    *)
+(*                                                                        *)
+(*   All rights reserved.  This file is distributed under the terms of    *)
+(*   the GNU Lesser General Public License version 2.1, with the          *)
+(*   special exception on linking described in the file LICENSE.          *)
+(*                                                                        *)
+(**************************************************************************)
+
+open Misc
+open Compile_common
+
+type error =
+  | Static_runner_not_found of string
+  | Static_link_failed of string
+  | Static_program_failed of { base : string; status : int }
+  | Static_program_no_holes of { base : string }
+  | Static_program_reported of string
+
+exception Error of Location.t * error
+
+type layout =
+  | Build_tree of string
+  | Installed
+
+let layout = lazy begin
+  let dir = Filename.dirname Sys.executable_name in
+  let probe = Filename.concat "compilerlibs" "ocamlcommon.cma" in
+  if Sys.file_exists (Filename.concat dir probe)
+  then Build_tree dir
+  else Installed
+end
+
+let executable dir name = Filename.concat dir (name ^ Config.ext_exe)
+
+let ocamlrun () =
+  match Lazy.force layout with
+  | Build_tree root -> executable (Filename.concat root "runtime") "ocamlrun"
+  | Installed -> executable (Filename.dirname Sys.executable_name) "ocamlrun"
+
+let static_runner () =
+  match Lazy.force layout with
+  | Build_tree root -> executable root "staticrun"
+  | Installed -> executable (Filename.dirname Sys.executable_name) "staticrun"
+
+let absolute f =
+  if Filename.is_relative f then Filename.concat (Sys.getcwd ()) f else f
+
+let static_objfiles ~static_prefix =
+  let static_cmo = static_prefix ^ ".cmo"
+  in
+  [ absolute static_cmo ]
+
+let read_reply file =
+  if not (Sys.file_exists file) then None
+  else
+    In_channel.with_open_bin file (fun ic ->
+        match input_value ic with
+        | reply -> Some reply
+        | exception (End_of_file | Failure _) -> None)
+
+let remove_kept kept =
+  remove_file (kept ^ ".cmo");
+  remove_file (kept ^ ".objs")
+
+let keep_for_inspection ~static_prefix ~kept objs =
+  let file = static_prefix ^ ".cmo" and copy = kept ^ ".cmo" in
+  Sys.rename file copy;
+  let objs =
+    List.map (fun f -> if String.equal f file then absolute copy else f) objs
+  in
+  Misc.output_to_file_via_temporary ~mode:[Open_binary] (kept ^ ".objs")
+    (fun _ oc -> output_value oc (objs : string list))
+
+let run_static_program ~loc ~static_prefix ~kept objs =
+  let objs_file = static_prefix ^ ".objs"
+  and link_file = static_prefix ^ ".linkerr"
+  and failure_file = static_prefix ^ ".err"
+  and holes_file = static_prefix ^ ".holes" in
+  Out_channel.with_open_bin objs_file
+    (fun oc -> output_value oc (objs : string list));
+  let runner = static_runner () in
+  if not (Sys.file_exists runner) then
+    raise (Error (loc, Static_runner_not_found runner));
+  let status =
+    Sys.command
+      (Filename.quote_command (ocamlrun ())
+         [runner; objs_file; link_file; failure_file; holes_file])
+  in
+  let failed loc error = remove_kept kept; raise (Error (loc, error)) in
+  let failed_keeping error =
+    keep_for_inspection ~static_prefix ~kept objs;
+    raise (Error (loc, error))
+  in
+  match read_reply link_file, read_reply failure_file, status with
+  | Some (msg : string), _, _ -> failed loc (Static_link_failed msg)
+  | None, Some ((rloc, msg) : Static_report.failure), _ ->
+      failed rloc (Static_program_reported msg)
+  | None, None, 0 ->
+      (match read_reply holes_file with
+       | Some (holes : Lambda.lambda array) -> remove_kept kept; holes
+       | None -> failed_keeping (Static_program_no_holes { base = kept }))
+  | None, None, status ->
+      failed_keeping (Static_program_failed { base = kept; status })
+
+let with_run_directory prefix f =
+  let prefix = absolute prefix in
+  let name = Filename.basename prefix ^ "$static" in
+  let dir =
+    Filename.temp_dir ~temp_dir:(Filename.dirname prefix) name ".tmp"
+  in
+  let remove () =
+    match Sys.readdir dir with
+    | files ->
+        Array.iter (fun file -> remove_file (Filename.concat dir file)) files;
+        (try Sys.rmdir dir with Sys_error _ -> ())
+    | exception Sys_error _ -> ()
+  in
+  Misc.try_finally ~always:remove (fun () -> f (Filename.concat dir name))
+
+let build_static_program i Typedtree.{structure; coercion; _} =
+  let source_file = Unit_info.human_source_file i.target in
+  let loc = Location.in_file source_file in
+  let prefix = Unit_info.prefix i.target in
+  let prog, run_time =
+    Profile.(record transl)
+      (fun () ->
+         Translmod.transl_static_program
+           (Unit_info.modname i.target) (structure, coercion) ~source_file)
+      ()
+  in
+  let lambda =
+    prog.Lambda.code
+    |> print_if i.ppf_dump Clflags.dump_rawstatic Printlambda.lambda
+    |> Simplif.simplify_lambda
+    |> print_if i.ppf_dump Clflags.dump_static Printlambda.lambda
+  in
+  let holes =
+    Profile.(record ~accumulate:true generate)
+      (fun () ->
+         with_run_directory prefix @@ fun static_prefix ->
+         Emit_cmo.to_cmo ~source_file ~prefix:static_prefix
+           ~required_globals:prog.Lambda.required_globals lambda;
+         let objs = static_objfiles ~static_prefix in
+         run_static_program ~loc ~static_prefix ~kept:(prefix ^ "$static")
+           objs)
+      ()
+  in
+  ignore
+    (print_if i.ppf_dump Clflags.dump_holes
+       (fun ppf lam -> Printlambda.lambda ppf (Translquote.number_holes lam))
+       run_time.Lambda.code);
+  { run_time with
+    Lambda.code = Translquote.fill_holes run_time.Lambda.code holes }
+
+let implementation i typed ~fallback ~finish =
+  if Env.get_unit_has_top_level_splice ()
+  then finish (build_static_program i typed)
+  else fallback ()
+
+let signal_name = function
+  | 1 -> Some "SIGHUP"   | 2 -> Some "SIGINT"   | 3 -> Some "SIGQUIT"
+  | 4 -> Some "SIGILL"   | 6 -> Some "SIGABRT"  | 7 -> Some "SIGBUS"
+  | 8 -> Some "SIGFPE"   | 9 -> Some "SIGKILL"  | 11 -> Some "SIGSEGV"
+  | 13 -> Some "SIGPIPE" | 14 -> Some "SIGALRM" | 15 -> Some "SIGTERM"
+  | 24 -> Some "SIGXCPU" | 25 -> Some "SIGXFSZ"
+  | _ -> None
+
+let describe_status status =
+  if status > 128 && status < 128 + 64 then
+    let n = status - 128 in
+    Printf.sprintf "was killed by signal %i%s" n
+      (match signal_name n with None -> "" | Some s -> " (" ^ s ^ ")")
+  else Printf.sprintf "exited with code %i" status
+
+let report_error loc = function
+  | Static_runner_not_found file ->
+      Location.errorf ~loc
+        "Cannot find %a,@ the static-program runner built with the \
+         compiler."
+        Style.inline_code file
+  | Static_link_failed msg ->
+      Location.errorf ~loc
+        "Linking this unit's compile-time part failed:@ %s" msg
+  | Static_program_failed { base; status } ->
+      Location.errorf ~loc
+        "Compile-time evaluation failed:@ the static program %s.@ \
+         Its object %a and object list %a@ were kept for inspection."
+        (describe_status status)
+        Style.inline_code (base ^ ".cmo")
+        Style.inline_code (base ^ ".objs")
+  | Static_program_no_holes { base } ->
+      Location.errorf ~loc
+        "Compile-time evaluation ended before the code of the splices \
+         was complete.\
+       @ The static program exited with status 0 before writing it;\
+       @ compile-time code calling %a would do this.\
+       @ Its object %a and object list %a\
+       @ were kept for inspection."
+        Style.inline_code "exit"
+        Style.inline_code (base ^ ".cmo")
+        Style.inline_code (base ^ ".objs")
+  | Static_program_reported msg ->
+      Location.errorf ~loc "%s" msg
+
+let () =
+  Location.register_error_of_exn
+    (function
+      | Error (loc, err) -> Some (report_error loc err)
+      | _ -> None)

@@ -109,18 +109,26 @@ type prim =
   | Check_array_bound
 
 let used_primitives = Hashtbl.create 7
+let compile_time_used_primitives = Hashtbl.create 7
+let used_primitives_of ~compile_time =
+  if compile_time then compile_time_used_primitives else used_primitives
 let add_used_primitive loc env path =
   match path with
     Some (Path.Pdot _ as path) ->
       let path = Env.normalize_value_path (Some loc) env path in
       let unit = Path.head path in
-      if Ident.global unit && not (Hashtbl.mem used_primitives path)
-      then Hashtbl.add used_primitives path loc
+      let used =
+        used_primitives_of ~compile_time:(Env.get_env_level env < 0) in
+      if Ident.global unit && not (Hashtbl.mem used path)
+      then Hashtbl.add used path loc
   | _ -> ()
 
-let clear_used_primitives () = Hashtbl.clear used_primitives
-let get_used_primitives () =
-  Hashtbl.fold (fun path _ acc -> path :: acc) used_primitives []
+let clear_used_primitives () =
+  Hashtbl.clear used_primitives;
+  Hashtbl.clear compile_time_used_primitives
+let get_used_primitives ~compile_time =
+  Hashtbl.fold (fun path _ acc -> path :: acc)
+    (used_primitives_of ~compile_time) []
 
 let gen_array_kind =
   if Config.flat_float_array then Pgenarray else Paddrarray

@@ -128,7 +128,7 @@ let quotation_splices body =
   let splices = ref [] in
   let expr sub e =
     match e.exp_desc with
-    | Texp_splice e -> splices := e :: !splices
+    | Texp_splice { spl_exp } -> splices := spl_exp :: !splices
     | _ -> Tast_iterator.default_iterator.expr sub e
   in
   let iterator = { Tast_iterator.default_iterator with expr } in
@@ -927,9 +927,9 @@ let rec expression : Typedtree.expression -> term_judg =
         ]
     | Texp_quote e when staging_level exp = !definition_level ->
       list expression (quotation_splices e) <<< Dereference <<< Guard
-    | Texp_splice e when staging_level exp = !definition_level ->
+    | Texp_splice { spl_exp = e } when staging_level exp = !definition_level ->
       expression e <<< Dereference
-    | Texp_quote e | Texp_splice e ->
+    | Texp_quote e | Texp_splice { spl_exp = e } ->
       expression e
     | Texp_unreachable ->
       (*
