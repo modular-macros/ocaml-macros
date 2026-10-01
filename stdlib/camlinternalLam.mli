@@ -38,4 +38,25 @@ type lam
 
 val const : 'a -> lam
 
+val var : Ident.t -> lam
+
 val make_iarray : lam list -> lam
+
+val letrec : (Ident.t * lam) list -> lam -> lam
+
+val is_function : lam -> bool
+
+val fresh_exit : unit -> int
+
+val reset_exit_count : unit -> unit
+
+val exit_to : int -> lam
+
+val catch : lam -> int -> lam -> lam
+
+val switch : lam -> numconsts:int -> (int * lam) list -> lam option -> lam
+
+val switch_intervals :
+  lam -> numconsts:int -> ((int * int) list * lam) list -> lam option -> lam
+
+val string_switch : lam -> (string * lam) list -> lam -> lam

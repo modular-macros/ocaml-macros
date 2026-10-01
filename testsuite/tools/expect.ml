@@ -618,6 +618,7 @@ let with_fresh_compiler_state
   let store = Local_store.fresh () in
   Env.reset_required_globals ();
   Lambda.reset_raise_count ();
+  CamlinternalLam.reset_exit_count ();
   Out_type.reset ();
   Out_type.reset_weak_names ();
   Warnings.with_state warning_state

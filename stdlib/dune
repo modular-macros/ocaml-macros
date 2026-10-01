@@ -18,8 +18,12 @@
  (stdlib
    (exit_module std_exit)
    (internal_modules Camlinternal*)
+   ; The modules compiled without the initial open of Stdlib, as
+   ; Compflags compiles them with -nopervasives.  Expr's implementation
+   ; names the predefined exceptions, which Stdlib rebinds; its
+   ; interface, which Compflags compiles with the open, opens Stdlib.
    (modules_before_stdlib
-     camlinternalFormatBasics))
+     camlinternalFormatBasics expr))
  (flags (:standard -w -9 -nolabels -open New_predef_types))
  (preprocess
    (per_module

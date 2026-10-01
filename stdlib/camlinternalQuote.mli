@@ -22,6 +22,8 @@ module Identifier : sig
 
   val rename : t -> t
 
+  val fresh : string -> t
+
   val new_scope : t list -> (unit -> 'a * set_of_t) -> 'a * set_of_t
 
   exception Escape of set_of_t
