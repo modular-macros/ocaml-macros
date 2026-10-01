@@ -214,7 +214,6 @@ type error =
   | Cannot_unify_tfunctor_to_tarrow of Errortrace.unification_error
   | Cannot_omit_tfunctor_argument of Ident.Unscoped.t * type_expr
   | Unexpected_hole
-  | Value_level_mismatch of { path : Path.t; bound : int; used : int }
   | Quotation_in_quotation
   | Splice_in_splice
 
@@ -4453,7 +4452,8 @@ let check_env_mode loc accepted err env =
   if not (List.mem (Env.get_env_mode env) accepted) then
     Error.log_and_raise loc env err
 
-let check_value_staging_level loc path (value : Types.value_description) env =
+let check_value_staging_level loc lid _path (value : Types.value_description)
+    env =
   match value.val_kind with
   | Val_prim _ ->
       ()
@@ -4461,7 +4461,9 @@ let check_value_staging_level loc path (value : Types.value_description) env =
       let bound = value.val_staging_level in
       let used = Env.get_env_level env in
       if bound <> used then
-        Error.log_and_raise loc env (Value_level_mismatch { path; bound; used })
+        Env.lookup_error loc env
+          (Level_mismatch
+             (lid, bound, used, Env.get_env_mode env = Types.M_Q))
 
 (** lower the level of function arguments to the level of the application *)
 let lower_args outer_level env ty_fun =
@@ -6059,7 +6061,7 @@ and type_newtype
 
 and type_ident env ~loc ?(recarg=Rejected) lid =
   let (path, desc) = Env.lookup_value ~loc:lid.loc lid.txt env in
-  check_value_staging_level loc path desc env;
+  check_value_staging_level loc lid.txt path desc env;
   let is_recarg =
     match get_desc desc.val_type with
     | Tconstr(p, _, _) -> Path.is_constructor_typath p
@@ -9059,10 +9061,6 @@ let report_error ~loc env =
   | Unexpected_hole ->
       Location.errorf ~loc
         "Uninterpreted expression wildcard %a." Style.inline_code "_"
-  | Value_level_mismatch { path; bound; used } ->
-      Location.errorf ~loc "%a is bound %s, but this use is %s."
-        (Style.as_inline_code Printtyp.path) path
-        (Env.describe_level bound) (Env.describe_level used)
   | Quotation_in_quotation ->
       Location.errorf ~loc
         "A quotation cannot appear directly inside another quotation.\
