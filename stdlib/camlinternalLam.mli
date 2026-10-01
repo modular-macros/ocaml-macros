@@ -37,3 +37,5 @@ end
 type lam
 
 val const : 'a -> lam
+
+val make_iarray : lam list -> lam

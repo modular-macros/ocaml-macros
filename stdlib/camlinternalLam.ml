@@ -78,6 +78,11 @@ type structured_constant =
 type lam = Obj.t
 
 let lconst_tag = 2
+let lprim_tag = 8
+let pmakearray_tag = 20
+let pgenarray = 0
+let immutable = 0
+let loc_unknown = 0
 
 let lconst (c : structured_constant) : lam =
   let b = Obj.new_block lconst_tag 1 in
@@ -94,6 +99,20 @@ let boxed_number_kind o =
   else if Nativeint.equal ops int64_ops then `Int64
   else if Nativeint.equal ops nativeint_ops then `Nativeint
   else `Other
+
+let make_iarray (elems : lam list) : lam =
+  match elems with
+  | [] ->
+      lconst (Const_block (0, []))
+  | _ ->
+      let prim = Obj.new_block pmakearray_tag 2 in
+      Obj.set_field prim 0 (Obj.repr pgenarray);
+      Obj.set_field prim 1 (Obj.repr immutable);
+      let b = Obj.new_block lprim_tag 3 in
+      Obj.set_field b 0 prim;
+      Obj.set_field b 1 (Obj.repr elems);
+      Obj.set_field b 2 (Obj.repr loc_unknown);
+      b
 
 let const : 'a. 'a -> lam =
   let rec constant_of : 'a. 'a -> structured_constant = fun o ->

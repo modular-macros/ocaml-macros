@@ -304,3 +304,25 @@ let float_block_drift =
 type fr = { fx : float; fy : float; }
 val float_block_drift : string list = []
 |}]
+
+(* [CamlinternalLam.make_iarray] (serving [Expr.iarray]) constructs
+   [Lprim (Pmakearray (Pgenarray, Immutable), els, Loc_unknown)] as a
+   raw block -- [Lprim]'s tag among [lambda]'s constructors,
+   [Pmakearray]'s among [primitive]'s argument-carrying constructors,
+   and the three immediate-[0] payload constructors are all pinned
+   here; the empty case must be the constant empty array. *)
+let make_iarray_drift =
+  let lam (l : lambda) : CamlinternalLam.lam = Obj.magic l in
+  let e = Lvar id in
+  (match (Obj.magic (CamlinternalLam.make_iarray [ lam u; lam e ])
+          : lambda) with
+   | Lprim (Pmakearray (Pgenarray, Immutable), [ a; b ], Loc_unknown)
+     when a == u && b == e -> []
+   | _ -> [ "make_iarray built a different term" ])
+  @ (match (Obj.magic (CamlinternalLam.make_iarray []) : lambda) with
+     | Lconst (Const_block (0, [])) -> []
+     | _ -> [ "make_iarray [] is not the empty constant array" ])
+;;
+[%%expect{|
+val make_iarray_drift : string list = []
+|}]
