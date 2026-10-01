@@ -438,6 +438,8 @@ and expression_desc =
   | Pexp_letop of letop
       (** - [let* P = E0 in E1]
             - [let* P0 = E00 and* P1 = E01 in E1] *)
+  | Pexp_quote of expression
+  | Pexp_splice of expression
   | Pexp_extension of extension  (** [[%id]] *)
   | Pexp_unreachable  (** [.] *)
   | Pexp_hole
