@@ -189,6 +189,12 @@ let simplify_compile_time lam =
   Misc.protect_refs [ Misc.R (Clflags.native_code, false) ]
     (fun () -> Simplif.simplify_lambda lam)
 
+let should_emit_macros_object ~has_object =
+  match !Clflags.macros_object with
+  | Clflags.Macros_object_none -> false
+  | Clflags.Macros_object_auto -> has_object
+  | Clflags.Macros_object_always -> true
+
 type macros_object = {
   prefix : string;
   mutable written : string option;
@@ -300,15 +306,12 @@ let implementation ~native macros_object i typed ~fallback ~finish =
          (Types.Mty_signature typed.Typedtree.signature)
   in
   let run = Env.get_unit_has_top_level_splice () || compile_time_part in
+  let write = should_emit_macros_object ~has_object in
   if run then begin
-    match
-      compile_time_code ~native ~run_time:true ~write:has_object i typed
-    with
+    match compile_time_code ~native ~run_time:true ~write i typed with
     | _, None -> assert false
     | obj, Some (static, run_time) ->
-        let holes =
-          run_compile_time_code macros_object ~write:has_object i obj static
-        in
+        let holes = run_compile_time_code macros_object ~write i obj static in
         ignore
           (print_if i.ppf_dump Clflags.dump_holes
              (fun ppf lam ->
@@ -318,10 +321,8 @@ let implementation ~native macros_object i typed ~fallback ~finish =
           { run_time with
             Lambda.code = Translquote.fill_holes run_time.Lambda.code holes }
   end else begin
-    if has_object then begin
-      let obj, _ =
-        compile_time_code ~native ~run_time:false ~write:has_object i typed
-      in
+    if write then begin
+      let obj, _ = compile_time_code ~native ~run_time:false ~write i typed in
       emit_macros_object macros_object i obj
     end;
     fallback ()

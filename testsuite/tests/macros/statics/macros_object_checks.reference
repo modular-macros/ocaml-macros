@@ -1,0 +1,68 @@
+-- a static binding that captures a run-time name of its unit
+File "mc.ml", line 2, characters 0-16:
+2 | $let q = << n >>
+    ^^^^^^^^^^^^^^^^
+Error: The quotations in this static binding capture n,
+       a run-time name of the enclosing module or functor.
+       A static value's quotations may only name run-time values
+       of other compilation units (global values).
+       To close over local run-time names, use a generator ($let[..]):
+       its environment is delivered wherever the generator is called.
+rejected
+the same under auto, always and none, with and without the unrelated splice
+-- an object in a static binding
+File "mc.ml", line 1, characters 9-32:
+1 | $let o = object method m = 1 end
+             ^^^^^^^^^^^^^^^^^^^^^^^
+Error: Objects and classes are not yet supported in quotations,
+       or in compile-time code.
+rejected
+the same under auto, always and none, with and without the unrelated splice
+-- a static binding that captures a run-time name, under an open
+File "mc.ml", line 2, characters 12-28:
+2 | open struct $let q = << n >> end
+                ^^^^^^^^^^^^^^^^
+Error: The quotations in this static binding capture n,
+       a run-time name of the enclosing module or functor.
+       A static value's quotations may only name run-time values
+       of other compilation units (global values).
+       To close over local run-time names, use a generator ($let[..]):
+       its environment is delivered wherever the generator is called.
+rejected
+the same under auto, always and none, with and without the unrelated splice
+-- an object in a generator
+File "mc.ml", line 1, characters 23-35:
+1 | $let[..] g () = ignore (object end); << 1 >>
+                           ^^^^^^^^^^^^
+Error: Objects and classes are not yet supported in quotations,
+       or in compile-time code.
+rejected
+the same under auto, always and none, with and without the unrelated splice
+-- an object in a splice, and in a later static binding
+File "mc.ml", line 2, characters 9-32:
+2 | $let o = object method m = 1 end
+             ^^^^^^^^^^^^^^^^^^^^^^^
+Error: Objects and classes are not yet supported in quotations,
+       or in compile-time code.
+rejected
+the same under auto, always and none, with and without the unrelated splice
+-- a warning of the translation of a static binding
+File "mc.ml", line 1, characters 46-52:
+1 | $let v = let f = fun y -> y + 1 [@@inline] [@@inline] in f 1
+                                                  ^^^^^^
+Warning 54 [duplicated-attribute]: the inline attribute is used more than once
+  on this expression
+accepted
+the same under auto, always and none, with and without the unrelated splice
+-- a warning of the simplification of a static binding
+File "mc.ml", line 1, characters 40-63:
+1 | $let rec f n = if n = 0 then 0 else 1 + (f [@tailcall]) (n - 1)
+                                            ^^^^^^^^^^^^^^^^^^^^^^^
+Warning 51 [wrong-tailcall-expectation]: expected tailcall
+accepted
+the same under auto, always and none, with and without the unrelated splice
+-- a valid unit
+auto: mc$macros.cmo
+always: mc$macros.cmo
+none: no compile-time object
+the object of the unit is the same under auto, always and none

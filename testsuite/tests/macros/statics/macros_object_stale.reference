@@ -1,0 +1,5 @@
+-- a first version, then a second under -macros-object none
+the object of mos is that of the first version
+the client prints 1
+-- the second version alone, under -macros-object none
+the client is rejected: Cannot find mos$macros.cmo,

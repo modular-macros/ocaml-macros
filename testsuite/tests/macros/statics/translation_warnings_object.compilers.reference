@@ -1,0 +1,11 @@
+File "translation_warnings_object.ml", line 17, characters 46-52:
+17 | $let v = let f = fun y -> y + 1 [@@inline] [@@inline] in f 1
+                                                   ^^^^^^
+Warning 54 [duplicated-attribute]: the inline attribute is used more than once
+  on this expression
+
+File "translation_warnings_object.ml", line 18, characters 53-59:
+18 | $let[..] g () = let h = fun y -> y + 2 [@@inline] [@@inline] in Expr.int (h v)
+                                                          ^^^^^^
+Warning 54 [duplicated-attribute]: the inline attribute is used more than once
+  on this expression

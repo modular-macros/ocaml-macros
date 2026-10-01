@@ -78,6 +78,12 @@ val compile_only : bool ref
 val output_name : string option ref
 val include_dirs : string list ref
 val hidden_include_dirs : string list ref
+
+type macros_object_mode = Macros_object_auto
+                        | Macros_object_always
+                        | Macros_object_none
+val macros_object : macros_object_mode ref
+
 val standard_library_default : string option ref
 val no_std_include : bool ref
 val no_cwd : bool ref
