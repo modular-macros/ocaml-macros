@@ -334,6 +334,7 @@ type lambda =
   | Lsend of meth_kind * lambda * lambda * lambda list * scoped_location
   | Levent of lambda * lambda_event
   | Lifused of Ident.t * lambda
+  | Lsplice of lambda_splice
 
 and rec_binding = {
   id : Ident.t;
@@ -358,6 +359,12 @@ and lambda_apply =
     ap_tailcall : tailcall_attribute;
     ap_inlined : inline_attribute; (* specified with the [@inlined] attribute *)
     ap_specialised : specialise_attribute; }
+
+and lambda_splice =
+  { sp_code : lambda;
+    sp_args : Ident.t list;
+    sp_loc : scoped_location;
+ }
 
 and lambda_switch =
   { sw_numconsts: int;                  (* Number of integer cases *)
@@ -403,6 +410,10 @@ val const_unit: structured_constant
 val const_int : int -> structured_constant
 val lambda_unit: lambda
 
+val lsplice: lambda -> lambda
+
+val splice_contents: lambda_splice -> lambda
+
 val lambda_of_const : Asttypes.constant -> lambda
 
 (** [dummy_constant] produces a plecholder value with a recognizable
@@ -444,12 +455,6 @@ val shallow_iter:
     sub-terms which are in tail position or not. *)
 
 val transl_prim: string -> string -> lambda
-(** Translate a value from a persistent module. For instance:
-
-    {[
-      transl_prim "CamlinternalLazy" "force"
-    ]}
-*)
 
 val is_evaluated : lambda -> bool
 (** [is_evaluated lam] returns [true] if [lam] is either a constant, a variable
@@ -480,6 +485,8 @@ val subst:
     [freshen_bound_variables], which defaults to [false], freshens
     the bound variables within [lt].
  *)
+
+val thunk: Ident.t -> lambda -> lambda
 
 val rename : Ident.t Ident.Map.t -> lambda -> lambda
 (** A version of [subst] specialized for the case where we're just renaming

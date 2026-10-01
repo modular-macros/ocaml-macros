@@ -71,7 +71,7 @@
    ;; lambda/
    debuginfo lambda matching printlambda runtimedef tmc simplif switch
    translattribute translclass translcore translmod translobj translprim
-   value_rec_compiler
+   translquote value_rec_compiler
 
    ;; bytecomp/
    meta opcodes bytesections dll symtable
