@@ -1822,6 +1822,7 @@ let transl_value_decl env loc valdecl =
   let ty = cty.ctyp_type in
   let v =
     { val_type = ty; val_kind = Val_reg; Types.val_loc = loc;
+      val_staging_level = 0;
       val_attributes = valdecl.pval_attributes;
       val_uid = Uid.mk ~current_unit:(Env.get_current_unit ());
     }
@@ -1879,6 +1880,7 @@ let transl_prim_desc env loc primdesc =
       then Error.log_and_raise pprim_type.ptyp_loc Missing_native_external;
       check_unboxable env loc ty;
       { val_type = ty; val_kind = Val_prim prim; Types.val_loc = loc;
+        val_staging_level = 0;
         val_attributes = primdesc.pprim_attributes;
         val_uid = Uid.mk ~current_unit:(Env.get_current_unit ());
       }
@@ -1919,6 +1921,7 @@ let transl_prim_desc env loc primdesc =
                Error.log_and_raise cty.ctyp_loc
                  (Primitive_type_mismatch (env, err))
        in
+       let v = { v with val_staging_level = 0 } in
        let (id, newenv) =
          Env.enter_value primdesc.pprim_name.txt v env
            ~check:(fun s -> Warnings.Unused_value_declaration s)
