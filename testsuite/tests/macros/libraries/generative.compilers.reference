@@ -1,0 +1,7 @@
+File "generative.ml", line 1:
+Error: The unit Choice cannot be used by compile-time code (-static-use):
+       it chooses the representation of a type when it is initialized,
+       by a first-class module that it unpacks at the top level of its structure.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The compile-time part of this unit requires it directly.

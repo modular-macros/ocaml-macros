@@ -143,6 +143,7 @@ typing_SOURCES = \
   typing/errortrace_report.mli typing/errortrace_report.ml \
   typing/includeclass.mli typing/includeclass.ml \
   typing/mtype.mli typing/mtype.ml \
+  typing/generativity.mli typing/generativity.ml \
   typing/envaux.mli typing/envaux.ml \
   typing/includecore.mli typing/includecore.ml \
   typing/tast_iterator.mli typing/tast_iterator.ml \

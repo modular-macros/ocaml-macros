@@ -1,0 +1,8 @@
+File "generative_spliced_choice.ml", line 1:
+Error: The unit Beta_spliced_choice cannot be used by compile-time code (-static-use):
+       it may choose the representation of a type when it is initialized,
+       by a first-class module that it unpacks at the top level of its structure,
+       which a splice builds with code not seen to denote one module.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The compile-time part of this unit requires it directly.

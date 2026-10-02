@@ -476,7 +476,7 @@ let rec emit = function
 
 (* Emission to a file *)
 
-let to_file outchan artifact_info ~required_globals code =
+let to_file outchan artifact_info ~required_globals ~generativity code =
   init();
   Fun.protect ~finally:clear (fun () ->
   output_string outchan cmo_magic_number;
@@ -513,6 +513,7 @@ let to_file outchan artifact_info ~required_globals code =
       cu_required_compunits = List.map (fun id -> Compunit (Ident.name id))
         (Ident.Set.elements required_globals);
       cu_force_link = !Clflags.link_everything;
+      cu_generativity = generativity;
       cu_debug = pos_debug;
       cu_debugsize = size_debug;
       cu_hint = pos_hint;

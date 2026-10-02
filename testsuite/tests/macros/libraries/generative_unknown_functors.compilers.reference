@@ -1,0 +1,40 @@
+File "generative_unknown_functors.ml", line 1:
+Error: The unit Gu_parameter cannot be used by compile-time code (-static-use):
+       it may choose the representation of a type when it is initialized,
+       by applying to () a functor not seen to denote a functor definition.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gu_parameter.cmo, given as an object, is loaded whole,
+       and holds it.
+File "generative_unknown_functors.ml", line 1:
+Error: The unit Gu_result cannot be used by compile-time code (-static-use):
+       it may choose the representation of a type when it is initialized,
+       by applying to () a functor not seen to denote a functor definition.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gu_result.cmo, given as an object, is loaded whole,
+       and holds it.
+File "generative_unknown_functors.ml", line 1:
+Error: The unit Gu_twice cannot be used by compile-time code (-static-use):
+       it may choose the representation of a type when it is initialized,
+       by applying to () a functor not seen to denote a functor definition.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gu_twice.cmo, given as an object, is loaded whole,
+       and holds it.
+File "generative_unknown_functors.ml", line 1:
+Error: The unit Gu_unpacked cannot be used by compile-time code (-static-use):
+       it chooses the representation of a type when it is initialized,
+       by a first-class module that it unpacks at the top level of its structure.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gu_unpacked.cmo, given as an object, is loaded whole,
+       and holds it.
+File "generative_unknown_functors.ml", line 1:
+Error: The unit Gu_exported_client cannot be used by compile-time code (-static-use):
+       it chooses the representation of a type when it is initialized,
+       by applying the functor Gu_exported.K.F, whose body unpacks a first-class module.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gu_exported_client.cmo, given as an object, is loaded whole,
+       and holds it.

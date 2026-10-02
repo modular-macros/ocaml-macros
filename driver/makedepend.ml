@@ -392,13 +392,9 @@ let process_file_as process_fun def source_file =
   Compenv.readenv stderr (Before_compile source_file);
   load_path := [];
   let cwd = if !nocwd then [] else [Filename.current_dir_name] in
-  List.iter add_to_load_path (
-      (!Clflags.hidden_include_dirs @
-       !Compenv.last_include_dirs @
-       !Clflags.include_dirs @
-       !Compenv.first_include_dirs @
-       cwd
-      ));
+  let path = Compmisc.search_path ~cwd ~standard_library_dirs:false () in
+  List.iter add_to_load_path
+    (List.rev (path.Compmisc.visible @ path.static @ path.hidden));
   Location.input_name := source_file;
   try
     if Sys.file_exists source_file then process_fun source_file else def
@@ -587,6 +583,10 @@ let run_main argv =
         "<dir>  Add <dir> to the list of include directories";
       "-H", Arg.String (prepend_to_list Clflags.hidden_include_dirs),
         "<dir>  Add <dir> to the list of include directories";
+      "-I-static", Arg.String (prepend_to_list Clflags.static_include_dirs),
+        "<dir>  Add <dir> to the list of include directories";
+      "-static-use", Arg.String (fun _ -> ()),
+        "<file>  Ignored (for compatibility with the compilers)";
       "-nocwd", Arg.Set nocwd,
         " Do not add current working directory to \
           the list of include directories";

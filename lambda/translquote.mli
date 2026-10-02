@@ -31,3 +31,5 @@ val quote_module_holes : Lambda.lambda -> Lambda.lambda
 val fill_holes : Lambda.lambda -> Lambda.lambda array -> Lambda.lambda
 
 val number_holes : Lambda.lambda -> Lambda.lambda
+
+val hole_locations : Lambda.lambda -> Lambda.scoped_location array

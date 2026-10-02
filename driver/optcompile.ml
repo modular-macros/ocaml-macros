@@ -112,11 +112,12 @@ let implementation ~backend ~start_from ~source_file ~output_prefix =
     Compilenv.reset ?packname:!Clflags.for_package
       (Unit_info.modname info.target);
     Static_link.implementation ~native:true macros_object info typed
-      ~fallback:(fun () ->
+      ~generativity:(Generativity.none, [])
+      ~fallback:(fun ~generativity:_ ->
         if Config.flambda
         then flambda info backend typed
         else clambda info backend typed)
-      ~finish:(fun program ->
+      ~finish:(fun ~generativity:_ program ->
         if Config.flambda then begin
           flambda_settings ();
           Profile.(record generate) (flambda_backend info backend) program

@@ -1,0 +1,40 @@
+File "generative_followed.ml", line 1:
+Error: The unit Gs_within cannot be used by compile-time code (-static-use):
+       it chooses the representation of a type when it is initialized,
+       by a first-class module that it unpacks at the top level of its structure.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gs_within.cmo, given as an object, is loaded whole,
+       and holds it.
+File "generative_followed.ml", line 1:
+Error: The unit Gs_sub cannot be used by compile-time code (-static-use):
+       it chooses the representation of a type when it is initialized,
+       by applying the functor Gs_lib.F, whose body unpacks a first-class module.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gs_sub.cmo, given as an object, is loaded whole,
+       and holds it.
+File "generative_followed.ml", line 1:
+Error: The unit Gs_result cannot be used by compile-time code (-static-use):
+       it may choose the representation of a type when it is initialized,
+       by applying to () a functor not seen to denote a functor definition.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gs_result.cmo, given as an object, is loaded whole,
+       and holds it.
+File "generative_followed.ml", line 1:
+Error: The unit Gs_body cannot be used by compile-time code (-static-use):
+       it chooses the representation of a type when it is initialized,
+       by applying the functor Gs_lib.F, whose body unpacks a first-class module.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gs_body.cmo, given as an object, is loaded whole,
+       and holds it.
+File "generative_followed.ml", line 1:
+Error: The unit Gs_alias cannot be used by compile-time code (-static-use):
+       it chooses the representation of a type when it is initialized,
+       by applying the functor Gs_lib.F, whose body unpacks a first-class module.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gs_alias.cmo, given as an object, is loaded whole,
+       and holds it.

@@ -1,0 +1,2 @@
+module B = Alias_lib__B
+module C = Alias_lib__C

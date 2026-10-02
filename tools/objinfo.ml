@@ -69,7 +69,18 @@ let print_cmo_infos cu =
         printf "YES\n";
         printf "Primitives declared in this module:\n";
         List.iter print_line l);
-  printf "Force link: %a\n" yesno_of_bool cu.cu_force_link
+  printf "Force link: %a\n" yesno_of_bool cu.cu_force_link;
+  (match cu.cu_generativity.Generativity.unpacks with
+   | None -> ()
+   | Some Generativity.Choosing -> printf "Generative at evaluation: YES\n"
+   | Some Generativity.Spliced ->
+       printf "Generative at evaluation: YES (a splice builds the module)\n"
+   | Some Generativity.Unknown_functor ->
+       printf "Generative at evaluation: YES (it applies a functor not \
+               seen to denote a definition)\n");
+  (match cu.cu_generativity.Generativity.functors with
+   | [] -> ()
+   | l -> printf "Functors generative when applied:\n"; List.iter print_line l)
 
 let print_spaced_string s =
   printf " %s" s

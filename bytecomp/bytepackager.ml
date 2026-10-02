@@ -315,6 +315,40 @@ let package_object_files ~ppf_dump files target coercion =
       List.exists (function
           | {pm_kind = PM_impl {cu_force_link}} -> cu_force_link
           | _ -> false) members in
+    let generativity =
+      let members =
+        List.filter_map
+          (function
+            | {pm_kind = PM_impl cu; pm_name} ->
+                Some (pm_name, cu.cu_generativity)
+            | _ -> None)
+          members
+      in
+      { Generativity.unpacks =
+          (let hows = List.filter_map (fun (_, g) -> g.Generativity.unpacks)
+                        members in
+           List.find_opt (fun how -> List.mem how hows)
+             Generativity.[Choosing; Unknown_functor; Spliced]);
+        functors =
+          List.concat_map
+            (fun (name, g) ->
+               List.map (fun f -> name ^ "." ^ f) g.Generativity.functors)
+            members;
+        mentions =
+          let member_names = List.map fst members in
+          let in_pack p =
+            match String.index_opt p '.' with
+            | Some i when List.mem (String.sub p 0 i) member_names ->
+                targetname ^ "." ^ p
+            | _ -> p
+          in
+          List.concat_map
+            (fun (name, g) ->
+               List.map
+                 (fun (f, p) ->
+                    (Option.map (fun f -> name ^ "." ^ f) f, in_pack p))
+                 g.Generativity.mentions)
+            members } in
     let pos_final = pos_out oc in
     let imports =
       let unit_names =
@@ -333,6 +367,7 @@ let package_object_files ~ppf_dump files target coercion =
         cu_required_compunits =
           (Compunit.Set.elements required_compunits);
         cu_force_link = force_link;
+        cu_generativity = generativity;
         cu_debug = if pos_hint > pos_debug then pos_debug else 0;
         cu_debugsize = pos_hint - pos_debug;
         cu_hint = if pos_final > pos_hint then pos_hint else 0;

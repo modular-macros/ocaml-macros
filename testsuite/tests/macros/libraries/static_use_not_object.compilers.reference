@@ -1,0 +1,6 @@
+File "static_use_not_object.ml", line 1:
+Error: static_use_not_object.ml is not a bytecode object file.
+File "static_use_not_object.ml", line 1:
+Error: lib/nob_a.cmi is not a bytecode object file.
+File "static_use_not_object.ml", line 1:
+Error: lib/nob_static$macros.cmo is not a bytecode object file.

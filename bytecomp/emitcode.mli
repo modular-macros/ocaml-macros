@@ -19,14 +19,8 @@ open Cmo_format
 open Instruct
 
 val to_file: out_channel -> Unit_info.Artifact.t ->
-  required_globals:Ident.Set.t -> instruction list -> unit
-        (* Arguments:
-             channel on output file
-             name of compilation unit implemented
-             path of cmo file being written
-             required_globals: list of compilation units that must be
-               evaluated before this one
-             list of instructions to emit *)
+  required_globals:Ident.Set.t -> generativity:Generativity.t ->
+  instruction list -> unit
 val to_memory:
   instruction list ->
     (char, Bigarray.int8_unsigned_elt, Bigarray.c_layout) Bigarray.Array1.t *

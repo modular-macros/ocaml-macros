@@ -1,0 +1,16 @@
+File "generative_functor_of_another_unit.ml", line 1:
+Error: The unit Gq_constrained cannot be used by compile-time code (-static-use):
+       it chooses the representation of a type when it is initialized,
+       by applying the functor Gp_fixpoint_a.F, whose body unpacks a first-class module.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gq_constrained.cmo, given as an object, is loaded whole,
+       and holds it.
+File "generative_functor_of_another_unit.ml", line 1:
+Error: The unit Gq_hidden_client cannot be used by compile-time code (-static-use):
+       it chooses the representation of a type when it is initialized,
+       by applying the functor Gq_hidden.G, whose body unpacks a first-class module.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gq_hidden_client.cmo, given as an object, is loaded whole,
+       and holds it.

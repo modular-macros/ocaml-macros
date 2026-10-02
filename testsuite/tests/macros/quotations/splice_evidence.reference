@@ -1,0 +1,10 @@
+kept: ev$static.cmo
+kept: ev$static-macros.cmo
+kept: ev$static.objs
+kept: ev$static-1.cma
+beside the output after a failure: ev$static-1.cma ev$static-macros.cmo ev$static.cmo ev$static.objs
+the static program compiled again is the same
+-dstatic prints the same
+the static program kept, run again elsewhere, exits with 3
+beside the output after a success: nothing
+beside the output after a located failure: nothing

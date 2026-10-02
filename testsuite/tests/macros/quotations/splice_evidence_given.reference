@@ -1,0 +1,16 @@
+the compilation exits with 2:
+File "eg.ml", line 1:
+Error: Compile-time evaluation failed: the static program exited with code 3.
+       Its object eg$static.cmo,
+       the compile-time object of the unit eg$static-macros.cmo
+       and the object list eg$static.objs,
+       with the archives cut down for it, eg$static-1.cma, eg$static-2.cma
+       were kept for inspection.
+kept: eg$static.cmo
+kept: eg$static-macros.cmo
+kept: eg$static.objs
+kept: eg$static-1.cma
+kept: eg$static-2.cma
+the static program kept, run again elsewhere, exits with 3
+the runner given no object list exits with 3, and writes a link error
+the runner given two arguments exits with 4: usage: staticrun <objects-file> <link-error-file> <failure-file> <holes-file>

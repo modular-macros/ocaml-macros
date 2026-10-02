@@ -448,6 +448,15 @@ let quote_module_holes lam =
     (Lprim (Pmakeblock (0, Mutable, None),
             List.rev_map (fun (_, c, _) -> Lvar c) !holes, Loc_unknown))
 
+let hole_locations lam =
+  let locs = ref [] in
+  let _, count =
+    map_holes (fun i sp -> locs := (i, sp.sp_loc) :: !locs; Lsplice sp) lam
+  in
+  let a = Array.make count Debuginfo.Scoped_location.Loc_unknown in
+  List.iter (fun (i, loc) -> a.(i) <- loc) !locs;
+  a
+
 let number_holes lam =
   let number i sp =
     Lsplice { sp with sp_code = Lsequence (Lconst (const_int i), sp.sp_code) }

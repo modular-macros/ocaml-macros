@@ -20,6 +20,7 @@ let to_channel oc ~source_file ~prefix ~required_globals lam =
   lam
   |> Bytegen.compile_implementation (Unit_info.modname unit_info)
   |> Emitcode.to_file oc (Unit_info.cmo unit_info) ~required_globals
+       ~generativity:Generativity.none
 
 let to_cmo ~source_file ~prefix ~required_globals lam =
   let filename = prefix ^ ".cmo" in

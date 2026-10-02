@@ -23,17 +23,28 @@ val implementation :
   macros_object ->
   Compile_common.info ->
   Typedtree.implementation ->
-  fallback:(unit -> unit) ->
-  finish:(Lambda.program -> unit) ->
+  generativity:(Generativity.t * Generativity.pending list) ->
+  fallback:(generativity:Generativity.t -> unit) ->
+  finish:(generativity:Generativity.t -> Lambda.program -> unit) ->
   unit
+
+type generative_root =
+  | Required
+  | Given of string
 
 type error =
   | Not_a_bytecode_object of string
+  | Static_archive_not_found of string
+  | Static_archives_inconsistent of Linkdeps.error
   | Static_runner_not_found of string
   | Static_link_failed of string
   | Macro_object_not_found of { file : string; unit_name : string }
-  | Static_program_failed of { base : string; status : int }
-  | Static_program_no_holes of { base : string }
+  | Static_program_failed of
+      { base : string; status : int; cut : string list }
+  | Static_program_no_holes of { base : string; cut : string list }
   | Static_program_reported of string
+  | Generative_unit of
+      { unit : string; reason : Generativity.reason;
+        root : generative_root; through : string list }
 
 exception Error of Location.t * error

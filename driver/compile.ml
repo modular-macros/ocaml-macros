@@ -43,7 +43,7 @@ let to_bytecode i Typedtree.{structure; coercion; _} =
     (Translmod.transl_implementation (Unit_info.modname i.target))
   |> Profile.(record ~accumulate:true generate) (lambda_to_bytecode i)
 
-let emit_bytecode i (bytecode, required_globals) =
+let emit_bytecode i ~generativity (bytecode, required_globals) =
   let cmo = Unit_info.cmo i.target in
   let oc = open_out_bin (Unit_info.Artifact.filename cmo) in
   Misc.try_finally
@@ -54,15 +54,18 @@ let emit_bytecode i (bytecode, required_globals) =
     (fun () ->
        bytecode
        |> Profile.(record ~accumulate:true generate)
-         (Emitcode.to_file oc cmo ~required_globals);
+         (Emitcode.to_file oc cmo ~required_globals ~generativity);
     )
 
 let implementation ~start_from ~source_file ~output_prefix =
   let backend macros_object info typed =
+    let generativity = Generativity.of_implementation typed in
     Static_link.implementation ~native:false macros_object info typed
-      ~fallback:(fun () -> emit_bytecode info (to_bytecode info typed))
-      ~finish:(fun program ->
-        emit_bytecode info
+      ~generativity
+      ~fallback:(fun ~generativity ->
+        emit_bytecode info ~generativity (to_bytecode info typed))
+      ~finish:(fun ~generativity program ->
+        emit_bytecode info ~generativity
           (Profile.(record ~accumulate:true generate)
              (lambda_to_bytecode info) program))
   in
