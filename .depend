@@ -462,13 +462,16 @@ parsing/location.cmi : \
 parsing/longident.cmo : \
     utils/misc.cmi \
     parsing/location.cmi \
+    parsing/asttypes.cmi \
     parsing/longident.cmi
 parsing/longident.cmx : \
     utils/misc.cmx \
     parsing/location.cmx \
+    parsing/asttypes.cmx \
     parsing/longident.cmi
 parsing/longident.cmi : \
-    parsing/location.cmi
+    parsing/location.cmi \
+    parsing/asttypes.cmi
 parsing/parse.cmo : \
     parsing/syntaxerr.cmi \
     parsing/pprintast.cmi \
@@ -1063,6 +1066,7 @@ typing/includemod.cmo : \
     typing/ctype.cmi \
     parsing/builtin_attributes.cmi \
     typing/btype.cmi \
+    parsing/asttypes.cmi \
     typing/includemod.cmi
 typing/includemod.cmx : \
     typing/types.cmx \
@@ -1086,6 +1090,7 @@ typing/includemod.cmx : \
     typing/ctype.cmx \
     parsing/builtin_attributes.cmx \
     typing/btype.cmx \
+    parsing/asttypes.cmx \
     typing/includemod.cmi
 typing/includemod.cmi : \
     typing/types.cmi \
@@ -1099,7 +1104,8 @@ typing/includemod.cmi : \
     typing/ident.cmi \
     typing/env.cmi \
     utils/diffing.cmi \
-    typing/ctype.cmi
+    typing/ctype.cmi \
+    parsing/asttypes.cmi
 typing/includemod_errorprinter.cmo : \
     typing/types.cmi \
     typing/typedtree.cmi \
@@ -1120,6 +1126,7 @@ typing/includemod_errorprinter.cmo : \
     typing/env.cmi \
     utils/diffing.cmi \
     utils/clflags.cmi \
+    parsing/asttypes.cmi \
     typing/includemod_errorprinter.cmi
 typing/includemod_errorprinter.cmx : \
     typing/types.cmx \
@@ -1141,6 +1148,7 @@ typing/includemod_errorprinter.cmx : \
     typing/env.cmx \
     utils/diffing.cmx \
     utils/clflags.cmx \
+    parsing/asttypes.cmx \
     typing/includemod_errorprinter.cmi
 typing/includemod_errorprinter.cmi : \
     typing/types.cmi \
@@ -1193,7 +1201,8 @@ typing/oprint.cmx : \
     typing/oprint.cmi
 typing/oprint.cmi : \
     typing/outcometree.cmi \
-    utils/format_doc.cmi
+    utils/format_doc.cmi \
+    parsing/asttypes.cmi
 typing/out_type.cmo : \
     parsing/unit_info.cmi \
     typing/types.cmi \
@@ -1633,6 +1642,7 @@ typing/subst.cmo : \
     typing/ident.cmi \
     utils/clflags.cmi \
     typing/btype.cmi \
+    parsing/asttypes.cmi \
     parsing/ast_mapper.cmi \
     typing/subst.cmi
 typing/subst.cmx : \
@@ -1646,6 +1656,7 @@ typing/subst.cmx : \
     typing/ident.cmx \
     utils/clflags.cmx \
     typing/btype.cmx \
+    parsing/asttypes.cmx \
     parsing/ast_mapper.cmx \
     typing/subst.cmi
 typing/subst.cmi : \
@@ -1653,7 +1664,8 @@ typing/subst.cmi : \
     typing/path.cmi \
     parsing/parsetree.cmi \
     parsing/location.cmi \
-    typing/ident.cmi
+    typing/ident.cmi \
+    parsing/asttypes.cmi
 typing/tast_iterator.cmo : \
     typing/typedtree.cmi \
     parsing/parsetree.cmi \
@@ -2237,7 +2249,8 @@ typing/typemod.cmi : \
     typing/includemod.cmi \
     typing/ident.cmi \
     typing/env.cmi \
-    file_formats/cmi_format.cmi
+    file_formats/cmi_format.cmi \
+    parsing/asttypes.cmi
 typing/typeopt.cmo : \
     typing/types.cmi \
     typing/typedtree.cmi \

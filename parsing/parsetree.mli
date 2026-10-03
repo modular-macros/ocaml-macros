@@ -926,19 +926,15 @@ and module_type =
 and module_type_desc =
   | Pmty_ident of Longident.t loc  (** [Pmty_ident(S)] represents [S] *)
   | Pmty_signature of signature  (** [sig ... end] *)
-  | Pmty_functor of functor_parameter * module_type
-      (** [functor(X : MT1) -> MT2] *)
+  | Pmty_functor of functor_kind * functor_parameter * module_type
   | Pmty_with of module_type * with_constraint list  (** [MT with ...] *)
   | Pmty_typeof of module_expr  (** [module type of ME] *)
   | Pmty_extension of extension  (** [[%id]] *)
   | Pmty_alias of Longident.t loc  (** [(module M)] *)
 
 and functor_parameter =
-  | Unit  (** [()] *)
+  | Unit
   | Named of string option loc * module_type
-      (** [Named(name, MT)] represents:
-            - [(X : MT)] when [name] is [Some X],
-            - [(_ : MT)] when [name] is [None] *)
 
 and signature = signature_item list
 
@@ -1076,10 +1072,9 @@ and module_expr =
 and module_expr_desc =
   | Pmod_ident of Longident.t loc  (** [X] *)
   | Pmod_structure of structure  (** [struct ... end] *)
-  | Pmod_functor of functor_parameter * module_expr
-      (** [functor(X : MT1) -> ME] *)
-  | Pmod_apply of module_expr * module_expr (** [ME1(ME2)] *)
-  | Pmod_apply_unit of module_expr (** [ME1()] *)
+  | Pmod_functor of functor_kind * functor_parameter * module_expr
+  | Pmod_apply of functor_kind * module_expr * module_expr
+  | Pmod_apply_unit of functor_kind * module_expr
   | Pmod_constraint of module_expr * module_type  (** [(ME : MT)] *)
   | Pmod_unpack of expression  (** [(val E)] *)
   | Pmod_extension of extension  (** [[%id]] *)

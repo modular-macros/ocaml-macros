@@ -138,7 +138,7 @@
     Pstr_module
     "N" 
       module_expr 
-        Pmod_apply
+        Pmod_apply Plain
         module_expr 
           Pmod_hole
         module_expr 
@@ -147,14 +147,14 @@
     Pstr_module
     "O" 
       module_expr 
-        Pmod_apply_unit
+        Pmod_apply_unit Plain
         module_expr 
           Pmod_hole
   structure_item 
     Pstr_module
     "P" 
       module_expr 
-        Pmod_apply
+        Pmod_apply Plain
         module_expr 
           Pmod_ident "F" 
         module_expr 
@@ -173,7 +173,7 @@
     Pstr_module
     "R" 
       module_expr 
-        Pmod_functor ()
+        Pmod_functor Plain ()
         module_expr 
           Pmod_hole
   structure_item 
