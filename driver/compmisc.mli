@@ -13,6 +13,18 @@
 (*                                                                        *)
 (**************************************************************************)
 
+type search_path =
+  { visible : string list;
+    static : string list;
+    hidden : string list }
+
+val search_path :
+  ?standard_library:string -> cwd:string list -> standard_library_dirs:bool
+  -> unit -> search_path
+
+val set_load_path :
+  auto_include:Load_path.auto_include_callback -> search_path -> unit
+
 val init_path :
   ?standard_library:string -> ?auto_include:Load_path.auto_include_callback
   -> ?dir:string -> unit -> unit

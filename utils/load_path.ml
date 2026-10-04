@@ -30,11 +30,13 @@ module Dir = struct
     path : string;
     files : string list;
     hidden : bool;
+    static : bool;
   }
 
   let path t = t.path
   let files t = t.files
   let hidden t = t.hidden
+  let static t = t.static
 
   let find t fn =
     if List.mem fn t.files then
@@ -61,8 +63,8 @@ module Dir = struct
     with Sys_error _ ->
       [||]
 
-  let create ~hidden path =
-    { path; files = Array.to_list (readdir_compat path); hidden }
+  let create ?(static = false) ~hidden path =
+    { path; files = Array.to_list (readdir_compat path); hidden; static }
 end
 
 type auto_include_callback =

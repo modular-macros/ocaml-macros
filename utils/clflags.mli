@@ -78,6 +78,7 @@ val compile_only : bool ref
 val output_name : string option ref
 val include_dirs : string list ref
 val hidden_include_dirs : string list ref
+val static_include_dirs : string list ref
 
 type macros_object_mode = Macros_object_auto
                         | Macros_object_always

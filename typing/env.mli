@@ -213,6 +213,7 @@ type unbound_value_hint =
 type lookup_error =
   | Unbound_value of Longident.t * unbound_value_hint
   | Level_mismatch of Longident.t * int * int * bool
+  | Compile_time_only_unit of Path.t * string * int * bool
   | Unbound_type of Longident.t
   | Unbound_constructor of Longident.t
   | Unbound_label of Longident.t
@@ -392,9 +393,14 @@ val add_persistent_structure : Ident.t -> t -> t
    directory. *)
 val persistent_structures_of_dir : Load_path.Dir.t -> Misc.Stdlib.String.Set.t
 
-val register_stage_units : static:Misc.Stdlib.String.Set.t -> unit
-val reset_stage_units : unit -> unit
+val update_stage_units : unit -> unit
+
 val is_static_stage_unit : string -> bool
+
+val is_compile_time_library_unit : string -> bool
+
+val check_compile_time_only_unit :
+  ?errors:bool -> loc:Location.t -> t -> Path.t -> own_level:int -> unit
 
 (* [filter_non_loaded_persistent f env] removes all the persistent
    structures that are not yet loaded and for which [f] returns

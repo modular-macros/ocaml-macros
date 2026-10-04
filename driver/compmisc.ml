@@ -20,18 +20,18 @@ let auto_include find_in_dir fn =
     let alert = Location.auto_include_alert in
     Load_path.auto_include_otherlibs alert find_in_dir fn
 
-(* Initialize the search path.
-   [dir] (default: the current directory)
-   is always searched first  unless -nocwd is specified,
-   then the directories specified with the -I option (in command line order),
-   then the standard library directory (unless the -nostdlib option is given),
-   then the directories specified with the -H option (in command line order).
- *)
+type search_path =
+  { visible : string list;
+    static : string list;
+    hidden : string list }
 
-let init_path ?(standard_library=Config.standard_library)
-              ?(auto_include=auto_include) ?(dir="") () =
+let search_path ?(standard_library=Config.standard_library) ~cwd
+    ~standard_library_dirs () =
+  let expand = Misc.expand_directory standard_library in
+  let std_include = standard_library_dirs && not !Clflags.no_std_include in
   let visible =
-    if !Clflags.use_threads then "+threads" :: !Clflags.include_dirs
+    if standard_library_dirs && !Clflags.use_threads
+    then "+threads" :: !Clflags.include_dirs
     else
       !Clflags.include_dirs
   in
@@ -41,24 +41,26 @@ let init_path ?(standard_library=Config.standard_library)
        visible;
        (* Config.flexdll_dirs is either [] or ["+flexdll"]: don't include a
           reference to the Standard Library when -nostdlib was specified. *)
-       (if !Clflags.no_std_include then [] else Config.flexdll_dirs);
+       (if std_include then Config.flexdll_dirs else []);
        !Compenv.first_include_dirs]
   in
-  let visible =
-    List.map (Misc.expand_directory standard_library) visible
-  in
-  let visible =
-    let std_include =
-      if !Clflags.no_std_include then [] else [standard_library]
-    in
-    (if !Clflags.no_cwd then [] else [dir])
-    @ List.rev_append visible std_include
-  in
-  let hidden =
-    List.rev_map (Misc.expand_directory standard_library)
-      !Clflags.hidden_include_dirs
-  in
+  { visible =
+      cwd @ List.rev_append (List.map expand visible)
+              (if std_include then [standard_library] else []);
+    static = List.rev_map expand !Clflags.static_include_dirs;
+    hidden = List.rev_map expand !Clflags.hidden_include_dirs }
+
+let set_load_path ~auto_include { visible; static; hidden } =
   Load_path.init ~auto_include ~visible ~hidden;
+  List.iter
+    (fun d ->
+       Load_path.append_dir (Load_path.Dir.create ~static:true ~hidden:false d))
+    static
+
+let init_path ?standard_library ?(auto_include=auto_include) ?(dir="") () =
+  let cwd = if !Clflags.no_cwd then [] else [dir] in
+  set_load_path ~auto_include
+    (search_path ?standard_library ~cwd ~standard_library_dirs:true ());
   Env.reset_cache ()
 
 (* Return the initial environment in which compilation proceeds. *)

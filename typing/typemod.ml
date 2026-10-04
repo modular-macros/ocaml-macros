@@ -153,7 +153,7 @@ let type_open_ ?used_slot ?toplevel ovf env loc lid =
 
 let initial_env ~loc ~initially_opened_module
     ~open_implicit_modules =
-  Env.reset_stage_units ();
+  Env.update_stage_units ();
   let env = Env.initial in
   let open_module env m =
     let open Asttypes in
@@ -184,10 +184,6 @@ let initial_env ~loc ~initially_opened_module
   let units =
     List.map Env.persistent_structures_of_dir (Load_path.get_visible ())
   in
-  List.iter
-    (fun us ->
-       if String.Set.mem "Stdlib" us then Env.register_stage_units ~static:us)
-    units;
   let env, units =
     match initially_opened_module with
     | None -> (env, units)
@@ -1644,6 +1640,10 @@ end
 let transl_modtype_longident loc env lid =
   Env.lookup_modtype_path ~loc lid env
 
+let check_run_time_module loc env path =
+  if Env.get_env_level env >= 0 then
+    Env.check_compile_time_only_unit ~loc env path ~own_level:0
+
 let transl_module_alias loc env lid =
   Env.lookup_module_path ~load:false ~loc lid env
 
@@ -1682,6 +1682,7 @@ and transl_modtype_aux env smty =
         smty.pmty_attributes
   | Pmty_alias lid ->
       let path = transl_module_alias loc env lid.txt in
+      check_run_time_module loc env path;
       mkmty (Tmty_alias (path, lid)) (Mty_alias path) env loc
         smty.pmty_attributes
   | Pmty_signature ssg ->
@@ -2598,6 +2599,7 @@ and type_module_aux ~alias ~strengthen ~funct_body anchor env smod =
       let path =
         Env.lookup_module_path ~load:(not alias) ~loc:smod.pmod_loc lid.txt env
       in
+      check_run_time_module smod.pmod_loc env path;
       let md = { mod_desc = Tmod_ident (path, lid);
                  mod_type = Mty_alias path;
                  mod_env = env;

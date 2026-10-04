@@ -35,7 +35,7 @@ module Dir : sig
   type t
   (** Represent one directory in the load path. *)
 
-  val create : hidden:bool -> string -> t
+  val create : ?static:bool -> hidden:bool -> string -> t
 
   val path : t -> string
 
@@ -46,6 +46,8 @@ module Dir : sig
   val hidden : t -> bool
   (** If the modules in this directory should not be bound in the initial
       scope *)
+
+  val static : t -> bool
 
   val find : t -> string -> string option
   (** [find dir fn] returns the full path to [fn] in [dir]. *)
