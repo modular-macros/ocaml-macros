@@ -3043,7 +3043,38 @@ type _ load =
   | Load : module_data load
   | Don't_load : unit load
 
-let module_shifts _env _path = [0]
+let static_stage_units = ref String.Set.empty
+
+let register_stage_units ~static =
+  static_stage_units := String.Set.union static !static_stage_units
+
+let reset_stage_units () =
+  static_stage_units := String.Set.empty
+
+let rec persistent_root = function
+  | Pident id -> if Ident.persistent id then Some (Ident.name id) else None
+  | Pdot (p, _) | Pextra_ty (p, _) -> persistent_root p
+  | Papply _ -> None
+
+let served_unit env path =
+  let rec root = function
+    | Aident id -> if Ident.persistent id then Some (Ident.name id) else None
+    | Adot (a, _) -> root a
+  in
+  match path with
+  | Pident id when Ident.persistent id -> Some (Ident.name id)
+  | _ ->
+      match root (find_module_address path env) with
+      | unit -> unit
+      | exception Not_found -> persistent_root path
+
+let module_shifts env path =
+  let path =
+    try normalize_module_path None env path with Not_found -> path
+  in
+  match served_unit env path with
+  | Some s when String.Set.mem s !static_stage_units -> [-1; 0]
+  | Some _ | None -> [0]
 
 let serving_shift env path natural =
   let shift = get_env_level env - natural in
