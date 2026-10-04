@@ -60,7 +60,6 @@ val diff: t -> t -> Ident.t list
 
 (* approximation to the preimage equivalence class of [find_type] *)
 val same_type_declarations: t -> t -> bool
-
 val equations_above: int -> t -> (Path.t * type_declaration) list
 val equations_at: int -> t -> (Path.t * type_declaration) list
 val rescope_equations: Path.t list -> int -> t -> t
@@ -75,6 +74,8 @@ val enter_splice_translation: unit -> unit
 val leave_translation: unit -> unit
 
 val evidence_name: string
+
+val functor_kind: Path.t -> t -> Asttypes.functor_kind
 
 val get_env_level : t -> staging_level
 val with_level: staging_level -> t -> t
@@ -238,6 +239,7 @@ type lookup_error =
   | Functor_used_as_structure of Longident.t
   | Abstract_used_as_structure of Longident.t
   | Generative_used_as_applicative of Longident.t
+  | Functor_kind_in_path of Asttypes.functor_kind * Longident.t
   | Illegal_reference_to_recursive_module of
       { container : string option; unbound : string }
   | Illegal_reference_to_recursive_class_type of

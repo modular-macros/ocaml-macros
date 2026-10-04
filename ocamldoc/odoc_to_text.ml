@@ -544,17 +544,17 @@ class virtual to_text =
           | Some (Modtype mt) ->
               [Code ((if with_def_syntax then " = " else "")^mt.mt_name)]
           )
-      | Module_apply (k1, k2) ->
+      | Module_apply (kind, k1, k2) ->
           (if with_def_syntax then [Code " = "] else []) @
           (self#text_of_module_kind ~with_def_syntax: false k1) @
-          [Code " ( "] @
+          [Code (" " ^ Module.opening_paren kind ^ " ")] @
           (self#text_of_module_kind ~with_def_syntax: false k2) @
           [Code " ) "]
 
-      | Module_apply_unit k1 ->
+      | Module_apply_unit (kind, k1) ->
           (if with_def_syntax then [Code " = "] else []) @
           (self#text_of_module_kind ~with_def_syntax: false k1) @
-          [Code "()"]
+          [Code (Module.opening_paren kind ^ ")")]
 
       | Module_with (tk, code) ->
           (if with_def_syntax then [Code " : "] else []) @
@@ -573,9 +573,11 @@ class virtual to_text =
           [Code ((if with_def_syntax then " : " else "")^
                  Odoc_messages.struct_end^" ")]
 
-      | Module_functor (_, k)  ->
+      | Module_functor (p, k)  ->
           (if with_def_syntax then [Code " : "] else []) @
-          [Code "functor ... "] @
+          [Code (match p.mp_functor_kind with
+                 | Asttypes.Plain -> "functor ... "
+                 | Asttypes.Template -> "functor $(...) ")] @
           [Code " -> "] @
           (self#text_of_module_kind ~with_def_syntax: false k)
 
@@ -600,7 +602,8 @@ class virtual to_text =
 
       | Module_type_functor (p, k) ->
           let t1 =
-            [Code ("("^p.mp_name^" : ")] @
+            [Code (Module.opening_paren p.mp_functor_kind
+                   ^ p.mp_name ^ " : ")] @
             (self#text_of_module_type_kind p.mp_kind) @
             [Code ") -> "]
           in

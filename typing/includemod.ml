@@ -90,6 +90,7 @@ module Error = struct
   and functor_symptom =
     | Params of functor_params_diff
     | Result of module_type_diff
+    | Kind_mismatch of Asttypes.functor_kind * Asttypes.functor_kind
 
   and ('arg,'path) functor_param_symptom =
     | Incompatible_params of 'arg * functor_parameter
@@ -423,6 +424,16 @@ let rec compile_time_record_coercion env mty cc =
       in
       Tcoerce_structure
         (List.map member pos_cc_list, List.map aliased id_pos_list)
+  | Tcoerce_functor (Fcf_mixed, cc_arg, cc_res),
+    Mty_functor (Plain, param, res) ->
+      let env =
+        match param with
+        | Unit | Named (None, _) -> env
+        | Named (Some id, arg) ->
+            Env.add_module ~noalias:true id Mp_present arg env
+      in
+      Tcoerce_functor
+        (Fcf_mixed, cc_arg, compile_time_record_coercion env res cc_res)
   | _ -> cc
 
 (* Print a coercion *)
@@ -496,7 +507,7 @@ let retrieve_functor_params env mty =
         | Ok mty ->  retrieve_functor_params before env mty
         | Error _ -> { Error.params = List.rev before; res }
         end
-    | Mty_functor (p, res) -> retrieve_functor_params (p :: before) env res
+    | Mty_functor (_, p, res) -> retrieve_functor_params (p :: before) env res
     | Mty_signature _ as res -> { Error.params = List.rev before; res }
   in
   retrieve_functor_params [] env mty
@@ -643,7 +654,16 @@ and try_modtypes ~core ~direction ~loc env subst mty1 mty2 orig_shape =
       | Ok _ as ok -> ok
       | Error e -> Error (Error.Signature e)
       end
-  | Mty_functor (param1, res1), Mty_functor (param2, res2) ->
+  | Mty_functor (kind1, param1, res1), Mty_functor (kind2, param2, res2)
+    when kind1 = kind2 ->
+      let static_argument cc_arg =
+        match param1, param2 with
+        | Named (_, original), Named (_, exposed)
+          when Mtype.has_macro_components env original ->
+            let exposed = Subst.modtype Keep subst exposed in
+            Some (compile_time_record_coercion env exposed cc_arg)
+        | _ -> None
+      in
       let cc_arg, env, subst =
         let direction = Directionality.negate direction in
         functor_param ~core ~direction ~loc env
@@ -681,8 +701,17 @@ and try_modtypes ~core ~direction ~loc env subst mty1 mty2 orig_shape =
             else Shape.abs var final_res_shape
           in
           let face =
-            if Mtype.has_macro_components env res1
-            then Fcf_mixed else Fcf_plain
+            match kind1 with
+            | Template ->
+                Fcf_template {
+                  static_argument = static_argument cc_arg;
+                  static_result =
+                    if Mtype.has_macro_components env res1
+                    then compile_time_record_coercion env res1 cc_res
+                    else Tcoerce_none }
+            | Plain ->
+                if Mtype.has_macro_components env res1
+                then Fcf_mixed else Fcf_plain
           in
           Ok (Tcoerce_functor(face, cc_arg, cc_res), final_shape)
       | _, Error {Error.symptom = Error.Functor Error.Params res; _} ->
@@ -697,6 +726,8 @@ and try_modtypes ~core ~direction ~loc env subst mty1 mty2 orig_shape =
       | Ok _, Error res ->
           Error Error.(Functor (Result res))
       end
+  | Mty_functor (kind1, _, _), Mty_functor (kind2, _, _) ->
+      Error Error.(Functor (Kind_mismatch (kind1, kind2)))
   | Mty_functor _, _
   | _, Mty_functor _ ->
      Error.functor_params

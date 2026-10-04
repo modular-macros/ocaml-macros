@@ -763,7 +763,7 @@ class latex =
     method latex_of_module_parameter fmt m_name p =
       self#latex_of_text fmt
         [
-          Code "functor (";
+          Code ("functor " ^ Module.opening_paren p.mp_functor_kind);
           Code p.mp_name ;
           Code " : ";
         ] ;
@@ -807,16 +807,16 @@ class latex =
       | Module_functor (p, k) ->
           self#latex_of_module_parameter fmt father p;
           self#latex_of_module_kind fmt father k
-      | Module_apply (k1, k2) ->
+      | Module_apply (kind, k1, k2) ->
           (* TODO: application is not correct in a .mli.
              Fix? -> print the typedtree module_type *)
           self#latex_of_module_kind fmt father k1;
-          self#latex_of_text fmt [Code "("];
+          self#latex_of_text fmt [Code (Module.opening_paren kind)];
           self#latex_of_module_kind fmt father k2;
           self#latex_of_text fmt [Code ")"]
-      | Module_apply_unit k1 ->
+      | Module_apply_unit (kind, k1) ->
           self#latex_of_module_kind fmt father k1;
-          self#latex_of_text fmt [Code "()"]
+          self#latex_of_text fmt [Code (Module.opening_paren kind ^ ")")]
       | Module_with (k, s) ->
           (* TODO: modify when Module_with will be more detailed *)
           self#latex_of_module_type_kind fmt father k;

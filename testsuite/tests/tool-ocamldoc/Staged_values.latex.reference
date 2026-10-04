@@ -10,6 +10,10 @@
 \section{Module {\tt{Staged\_values}} : Static bindings and generators are documented with their keywords.}
 \label{Staged-underscorevalues}\index{Staged-underscorevalues@\verb`Staged_values`}
 
+    A compile-time exception or extension constructor is documented with
+    the dollar of its declaration, and a parameter of a template with the
+    dollar before its parenthesis; the run-time and plain ones beside them
+    have none.
 
 
 
@@ -49,6 +53,163 @@ $val[..] generator : int expr -> int expr
 \index{generator@\verb`generator`}
 \begin{ocamldocdescription}
 A generator
+
+
+\end{ocamldocdescription}
+
+
+
+
+\label{exception:Staged-underscorevalues.Run-underscorefailure}\begin{ocamldoccode}
+exception Run_failure of int
+\end{ocamldoccode}
+\index{Run-underscorefailure@\verb`Run_failure`}
+\begin{ocamldocdescription}
+A run-time exception
+
+
+\end{ocamldocdescription}
+
+
+
+
+\label{exception:Staged-underscorevalues.Static-underscorefailure}\begin{ocamldoccode}
+exception $Static_failure of int
+\end{ocamldoccode}
+\index{Static-underscorefailure@\verb`Static_failure`}
+\begin{ocamldocdescription}
+A compile-time exception
+
+
+\end{ocamldocdescription}
+
+
+
+
+\label{TYPStaged-underscorevalues.t}\begin{ocamldoccode}
+type t = ..
+\end{ocamldoccode}
+\index{t@\verb`t`}
+
+
+
+
+\begin{ocamldoccode}
+type t +=
+\end{ocamldoccode}
+\label{extension:Staged-underscorevalues.Run-underscorecase}\begin{ocamldoccode}
+  | Run_case
+\end{ocamldoccode}
+\label{extension:Staged-underscorevalues.Static-underscorecase}\begin{ocamldoccode}
+  | $Static_case of int
+\end{ocamldoccode}
+\begin{ocamldoccomment}
+A run-time and a compile-time constructor
+
+
+\end{ocamldoccomment}
+
+
+
+
+\begin{ocamldoccode}
+{\tt{module type }}{\tt{S}}{\tt{ = }}\end{ocamldoccode}
+\label{Staged-underscorevalues.S}\index{S@\verb`S`}
+
+\begin{ocamldocsigend}
+
+
+\label{Staged-underscorevalues.S.k}\begin{ocamldoccode}
+val k : int
+\end{ocamldoccode}
+\index{k@\verb`k`}
+\end{ocamldocsigend}
+
+
+
+
+
+
+\begin{ocamldoccode}
+{\tt{module }}{\tt{Functor}}{\tt{ : }}\end{ocamldoccode}
+\label{Staged-underscorevalues.Functor}\index{Functor@\verb`Functor`}
+
+{\tt{functor (}}{\tt{X}}{\tt{ : }}{\tt{S}}{\tt{) -> }}{\tt{S}}{\tt{ }}{\tt{}}
+
+
+
+\begin{ocamldocdescription}
+A functor
+
+
+\end{ocamldocdescription}
+
+
+
+
+\begin{ocamldoccode}
+{\tt{module }}{\tt{Template}}{\tt{ : }}\end{ocamldoccode}
+\label{Staged-underscorevalues.Template}\index{Template@\verb`Template`}
+
+{\tt{functor \$(}}{\tt{X}}{\tt{ : }}{\tt{S}}{\tt{) -> }}{\tt{S}}{\tt{ }}{\tt{}}
+
+
+
+\begin{ocamldocdescription}
+A template
+
+
+\end{ocamldocdescription}
+
+
+
+
+\begin{ocamldoccode}
+{\tt{module }}{\tt{Mixed}}{\tt{ : }}\end{ocamldoccode}
+\label{Staged-underscorevalues.Mixed}\index{Mixed@\verb`Mixed`}
+
+{\tt{functor (}}{\tt{X}}{\tt{ : }}{\tt{S}}{\tt{) -> }}{\tt{functor \$(}}{\tt{Y}}{\tt{ : }}{\tt{S}}{\tt{) -> }}{\tt{S}}{\tt{ }}{\tt{}}
+
+
+
+\begin{ocamldocdescription}
+A functor of a plain parameter and a template parameter
+
+
+\end{ocamldocdescription}
+
+
+
+
+\begin{ocamldoccode}
+{\tt{module }}{\tt{Generative}}{\tt{ : }}\end{ocamldoccode}
+\label{Staged-underscorevalues.Generative}\index{Generative@\verb`Generative`}
+
+{\tt{functor \$(}}{\tt{*}}{\tt{ : }}\begin{ocamldocsigend}
+\end{ocamldocsigend}
+{\tt{) -> }}{\tt{S}}{\tt{ }}{\tt{}}
+
+
+
+\begin{ocamldocdescription}
+A template of no parameter
+
+
+\end{ocamldocdescription}
+
+
+
+
+\begin{ocamldoccode}
+{\tt{module type }}{\tt{Template\_type}}{\tt{ = }}\end{ocamldoccode}
+\label{Staged-underscorevalues.Template-underscoretype}\index{Template-underscoretype@\verb`Template_type`}
+
+{\tt{functor \$(}}{\tt{X}}{\tt{ : }}{\tt{S}}{\tt{) -> }}{\tt{S}}
+
+
+
+\begin{ocamldocdescription}
+The type of a template
 
 
 \end{ocamldocdescription}

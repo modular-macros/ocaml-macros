@@ -50,14 +50,15 @@ and module_parameter = {
     mp_type : Types.module_type option ; (** the type *)
     mp_type_code : string ; (** the original code *)
     mp_kind : module_type_kind ; (** the way the parameter was built *)
+    mp_functor_kind : Asttypes.functor_kind ;
   }
 
 and module_kind =
   | Module_struct of module_element list
   | Module_alias of module_alias (** complete name and corresponding module if we found it *)
   | Module_functor of module_parameter * module_kind
-  | Module_apply of module_kind * module_kind
-  | Module_apply_unit of module_kind
+  | Module_apply of Asttypes.functor_kind * module_kind * module_kind
+  | Module_apply_unit of Asttypes.functor_kind * module_kind
   | Module_with of module_type_kind * string
   | Module_constraint of module_kind * module_type_kind
   | Module_typeof of string (** by now only the code of the module expression *)
@@ -241,8 +242,8 @@ let module_elements ?(trans=true) m =
           else
             []
       | Module_functor (_, k)
-      | Module_apply (k, _) -> iter_kind k
-      | Module_apply_unit k -> iter_kind k
+      | Module_apply (_, k, _) -> iter_kind k
+      | Module_apply_unit (_, k) -> iter_kind k
       | Module_with (tk,_) ->
           module_type_elements ~trans: trans
             { mt_name = "" ; mt_info = None ; mt_type = None ;
@@ -426,6 +427,10 @@ let module_is_functor m =
     | _ -> false
   in
   iter String.Set.empty m.m_kind
+
+let opening_paren = function
+  | Asttypes.Plain -> "("
+  | Asttypes.Template -> "$("
 
 let module_type_values ?(trans=true) m = values (module_type_elements ~trans m)
 

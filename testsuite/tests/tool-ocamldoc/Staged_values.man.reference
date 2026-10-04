@@ -11,6 +11,10 @@ Module
 
 .sp
 Static bindings and generators are documented with their keywords\&.
+A compile\-time exception or extension constructor is documented with
+the dollar of its declaration, and a parameter of a template with the
+dollar before its parenthesis; the run\-time and plain ones beside them
+have none\&.
 
 .sp
 
@@ -38,5 +42,83 @@ A static binding
 .B int expr -> int expr
 .sp
 A generator
+
+.sp
+
+.I exception Run_failure 
+.B of 
+.B int
+
+.sp
+A run\-time exception
+
+.sp
+
+.I exception $Static_failure 
+.B of 
+.B int
+
+.sp
+A compile\-time exception
+
+.sp
+.I type t 
+= ..
+
+.sp
+
+.sp
+.I type t 
++=
+ | Run_case
+ | $Static_case
+.B of 
+.B int
+.I "  "
+(* A run\-time and a compile\-time constructor
+ *)
+ 
+.sp
+
+.sp
+.I module type S = 
+.B sig end
+
+.sp
+
+.sp
+.I module Functor : 
+.B (X : S) -> S
+
+.sp
+A functor
+
+.sp
+.I module Template : 
+.B $(X : S) -> S
+
+.sp
+A template
+
+.sp
+.I module Mixed : 
+.B (X : S) -> $(Y : S) -> S
+
+.sp
+A functor of a plain parameter and a template parameter
+
+.sp
+.I module Generative : 
+.B $() -> S
+
+.sp
+A template of no parameter
+
+.sp
+.I module type Template_type = 
+.B $(X : S) -> S
+
+.sp
+The type of a template
 
 .sp

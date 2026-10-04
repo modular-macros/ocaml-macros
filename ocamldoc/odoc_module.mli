@@ -45,13 +45,14 @@ and module_parameter = {
   mp_type : Types.module_type option;
   mp_type_code : string;
   mp_kind : module_type_kind;
+  mp_functor_kind : Asttypes.functor_kind;
 }
 and module_kind =
     Module_struct of module_element list
   | Module_alias of module_alias
   | Module_functor of module_parameter * module_kind
-  | Module_apply of module_kind * module_kind
-  | Module_apply_unit of module_kind
+  | Module_apply of Asttypes.functor_kind * module_kind * module_kind
+  | Module_apply_unit of Asttypes.functor_kind * module_kind
   | Module_with of module_type_kind * string
   | Module_constraint of module_kind * module_type_kind
   | Module_typeof of string
@@ -203,6 +204,8 @@ val module_type_is_functor : t_module_type -> bool
 
 val module_is_functor : t_module -> bool
 (** The module is a functor if it is defined as a functor or if it is an alias for a functor. *)
+
+val opening_paren : Asttypes.functor_kind -> string
 
 val module_type_values :
   ?trans:bool -> t_module_type -> Odoc_value.t_value list

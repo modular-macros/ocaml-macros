@@ -1705,7 +1705,7 @@ module Analyser =
           { m_base with m_kind = Module_struct elements2 }
 
       | (Parsetree.Pmod_functor (_, param2, p_module_expr2),
-         Typedtree.Tmod_functor (param, tt_module_expr2)) ->
+         Typedtree.Tmod_functor (functor_kind, param, tt_module_expr2)) ->
            let loc, mp_name, mp_kind, mp_type =
              match param2, param with
              | Parsetree.Unit, Typedtree.Unit ->
@@ -1730,6 +1730,7 @@ module Analyser =
                mp_type ;
                mp_type_code = mp_type_code ;
                mp_kind ;
+               mp_functor_kind = functor_kind ;
              }
            in
            let dummy_complete_name = (*Name.concat "__"*) param.mp_name in
@@ -1747,10 +1748,10 @@ module Analyser =
            { m_base with m_kind = Module_functor (param, kind) }
 
       | (Parsetree.Pmod_apply (_, p_module_expr1, p_module_expr2),
-         Typedtree.Tmod_apply (tt_module_expr1, tt_module_expr2, _))
+         Typedtree.Tmod_apply (app, tt_module_expr1, tt_module_expr2, _))
       | (Parsetree.Pmod_apply (_, p_module_expr1, p_module_expr2),
          Typedtree.Tmod_constraint
-           ({ Typedtree.mod_desc = Typedtree.Tmod_apply (tt_module_expr1, tt_module_expr2, _)}, _,
+           ({ Typedtree.mod_desc = Typedtree.Tmod_apply (app, tt_module_expr1, tt_module_expr2, _)}, _,
             _, _)
         ) ->
           let m1 = analyse_module
@@ -1769,13 +1770,14 @@ module Analyser =
               p_module_expr2
               tt_module_expr2
           in
-          { m_base with m_kind = Module_apply (m1.m_kind, m2.m_kind) }
+          let kind = Typedtree.application_functor_kind app in
+          { m_base with m_kind = Module_apply (kind, m1.m_kind, m2.m_kind) }
 
       | (Parsetree.Pmod_apply_unit (_, p_module_expr1),
-         Typedtree.Tmod_apply_unit tt_module_expr1)
+         Typedtree.Tmod_apply_unit (app, tt_module_expr1))
       | (Parsetree.Pmod_apply_unit (_, p_module_expr1),
          Typedtree.Tmod_constraint
-           ({ Typedtree.mod_desc = Typedtree.Tmod_apply_unit tt_module_expr1}, _,
+           ({ Typedtree.mod_desc = Typedtree.Tmod_apply_unit (app, tt_module_expr1)}, _,
             _, _)
         ) ->
           let m1 = analyse_module
@@ -1786,7 +1788,8 @@ module Analyser =
               p_module_expr1
               tt_module_expr1
           in
-          { m_base with m_kind = Module_apply_unit m1.m_kind }
+          let kind = Typedtree.application_functor_kind app in
+          { m_base with m_kind = Module_apply_unit (kind, m1.m_kind) }
 
       | (Parsetree.Pmod_constraint (p_module_expr2, p_modtype),
          Typedtree.Tmod_constraint (tt_module_expr2, tt_modtype, _, _)) ->

@@ -9949,6 +9949,7 @@ ocamldoc/odoc_module.cmo : \
     ocamldoc/odoc_exception.cmi \
     ocamldoc/odoc_class.cmi \
     utils/misc.cmi \
+    parsing/asttypes.cmi \
     ocamldoc/odoc_module.cmi
 ocamldoc/odoc_module.cmx : \
     typing/types.cmx \
@@ -9960,6 +9961,7 @@ ocamldoc/odoc_module.cmx : \
     ocamldoc/odoc_exception.cmx \
     ocamldoc/odoc_class.cmx \
     utils/misc.cmx \
+    parsing/asttypes.cmx \
     ocamldoc/odoc_module.cmi
 ocamldoc/odoc_module.cmi : \
     typing/types.cmi \
@@ -9970,7 +9972,8 @@ ocamldoc/odoc_module.cmi : \
     ocamldoc/odoc_extension.cmi \
     ocamldoc/odoc_exception.cmi \
     ocamldoc/odoc_class.cmi \
-    utils/misc.cmi
+    utils/misc.cmi \
+    parsing/asttypes.cmi
 ocamldoc/odoc_name.cmo : \
     parsing/unit_info.cmi \
     otherlibs/str/str.cmi \
@@ -10270,6 +10273,7 @@ ocamldoc/odoc_to_text.cmo : \
     ocamldoc/odoc_module.cmi \
     ocamldoc/odoc_messages.cmi \
     ocamldoc/odoc_info.cmi \
+    parsing/asttypes.cmi \
     ocamldoc/odoc_to_text.cmi
 ocamldoc/odoc_to_text.cmx : \
     otherlibs/str/str.cmx \
@@ -10278,6 +10282,7 @@ ocamldoc/odoc_to_text.cmx : \
     ocamldoc/odoc_module.cmx \
     ocamldoc/odoc_messages.cmx \
     ocamldoc/odoc_info.cmx \
+    parsing/asttypes.cmx \
     ocamldoc/odoc_to_text.cmi
 ocamldoc/odoc_to_text.cmi : \
     typing/types.cmi \

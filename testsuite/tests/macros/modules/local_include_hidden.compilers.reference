@@ -1,0 +1,7 @@
+File "local_include_hidden.ml", line 13, characters 6-71:
+13 |   let module M = (struct include N let y = $(Expr.int s) end : sig end) in
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Error: A locally bound module cannot have compile-time components
+       (generators, templates, static bindings,
+       or compile-time constructors).
+       Bind it at the top level of a structure instead.

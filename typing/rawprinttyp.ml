@@ -260,7 +260,7 @@ and modtype ppf mty =
   | Mty_alias id -> fprintf ppf "Mty_alias(%a)" path id
   | Mty_signature sg ->
       fprintf ppf "@[<hov>Mty_signature@,%a@]" signature sg
-  | Mty_functor (fp, mty) ->
+  | Mty_functor (_, fp, mty) ->
       fprintf ppf "@[<hov>Mty_functor(@,%a,@,%a)@]"
         raw_func_param fp
         modtype mty

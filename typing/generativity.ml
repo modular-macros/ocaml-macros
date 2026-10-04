@@ -36,7 +36,7 @@ type pending =
 let rec has_abstract_type env mty =
   match Mtype.scrape env mty with
   | Mty_signature sg -> List.exists (item_has_abstract_type env) sg
-  | Mty_functor (_, res) -> has_abstract_type env res
+  | Mty_functor (_, _, res) -> has_abstract_type env res
   | Mty_ident _ -> true
   | Mty_alias _ -> false
 
@@ -50,8 +50,8 @@ and item_has_abstract_type env = function
 
 let rec can_choose env mty =
   match Mtype.scrape env mty with
-  | Mty_functor (Unit, res) -> has_abstract_type env res
-  | Mty_functor (Named _, res) -> can_choose env res
+  | Mty_functor (_, Unit, res) -> has_abstract_type env res
+  | Mty_functor (_, Named _, res) -> can_choose env res
   | Mty_signature _ | Mty_ident _ | Mty_alias _ -> false
 
 let rec dotted = function
@@ -109,7 +109,7 @@ let external_name env p =
 let rec parameters m =
   match m.mod_desc with
   | Tmod_constraint (m, _, _, _) -> parameters m
-  | Tmod_functor (_, body) ->
+  | Tmod_functor (_, _, body) ->
       let n, body = parameters body in
       (n + 1, body)
   | _ -> (0, m)
@@ -148,7 +148,7 @@ and definition acc m =
 and apply acc ctx m =
   let rec spine apps m =
     match m.mod_desc with
-    | Tmod_apply (f, _, _) | Tmod_apply_unit f -> spine (m :: apps) f
+    | Tmod_apply (_, f, _, _) | Tmod_apply_unit (_, f) -> spine (m :: apps) f
     | Tmod_constraint (f, _, _, _) -> spine apps f
     | _ -> (apps, m)
   in
@@ -175,7 +175,7 @@ and apply acc ctx m =
   List.iteri
     (fun i app ->
        match app.mod_desc with
-       | Tmod_apply (_, arg, _) -> ignore (eval acc ctx arg)
+       | Tmod_apply (_, _, arg, _) -> ignore (eval acc ctx arg)
        | Tmod_apply_unit _ ->
            if i >= resolved && has_abstract_type app.mod_env app.mod_type
            then ctx.found Unknown_functor
@@ -243,7 +243,7 @@ let exported env sg top =
   and beyond n mty =
     match n, Mtype.scrape env mty with
     | 0, mty -> can_choose env mty
-    | n, Mty_functor (_, res) -> beyond (n - 1) res
+    | n, Mty_functor (_, _, res) -> beyond (n - 1) res
     | _ -> false
   in
   signature "" top sg;

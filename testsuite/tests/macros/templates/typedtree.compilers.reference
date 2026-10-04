@@ -1,0 +1,139 @@
+[
+  structure_item (typedtree.ml[18,438+0]..typedtree.ml[18,438+41])
+    Tstr_modtype "S"
+      module_type (typedtree.ml[18,438+16]..typedtree.ml[18,438+41])
+        Tmty_functor Template "X"
+        module_type (typedtree.ml[18,438+22]..typedtree.ml[18,438+29])
+          Tmty_signature
+          []
+        module_type (typedtree.ml[18,438+34]..typedtree.ml[18,438+41])
+          Tmty_signature
+          []
+  structure_item (typedtree.ml[19,480+0]..typedtree.ml[19,480+37])
+    Tstr_modtype "U"
+      module_type (typedtree.ml[19,480+24]..typedtree.ml[19,480+37])
+        Tmty_functor Plain ()
+        module_type (typedtree.ml[19,480+30]..typedtree.ml[19,480+37])
+          Tmty_signature
+          []
+  structure_item (typedtree.ml[20,518+0]..typedtree.ml[20,518+36])
+    Tstr_module (Present)
+    T
+      module_expr (typedtree.ml[20,518+9]..typedtree.ml[20,518+36])
+        Tmod_functor Template "X"
+        module_type (typedtree.ml[20,518+15]..typedtree.ml[20,518+22])
+          Tmty_signature
+          []
+        module_expr (typedtree.ml[20,518+26]..typedtree.ml[20,518+36])
+          Tmod_structure
+          []
+  structure_item (typedtree.ml[21,555+0]..typedtree.ml[21,555+35])
+    Tstr_module (Present)
+    F
+      module_expr (typedtree.ml[21,555+9]..typedtree.ml[21,555+35])
+        Tmod_functor Plain "X"
+        module_type (typedtree.ml[21,555+14]..typedtree.ml[21,555+21])
+          Tmty_signature
+          []
+        module_expr (typedtree.ml[21,555+25]..typedtree.ml[21,555+35])
+          Tmod_structure
+          []
+  structure_item (typedtree.ml[22,591+0]..typedtree.ml[22,591+25])
+    Tstr_module (Present)
+    H
+      module_expr (typedtree.ml[22,591+9]..typedtree.ml[22,591+25])
+        Tmod_functor Template ()
+        module_expr (typedtree.ml[22,591+15]..typedtree.ml[22,591+25])
+          Tmod_structure
+          []
+  structure_item (typedtree.ml[23,617+0]..typedtree.ml[23,617+24])
+    Tstr_module (Present)
+    G
+      module_expr (typedtree.ml[23,617+9]..typedtree.ml[23,617+24])
+        Tmod_functor Plain ()
+        module_expr (typedtree.ml[23,617+14]..typedtree.ml[23,617+24])
+          Tmod_structure
+          []
+  structure_item (typedtree.ml[24,642+0]..typedtree.ml[24,642+21])
+    Tstr_module (Present)
+    A
+      module_expr (typedtree.ml[24,642+11]..typedtree.ml[24,642+21])
+        Tmod_structure
+        []
+  structure_item (typedtree.ml[25,664+0]..typedtree.ml[25,664+17])
+    Tstr_module (Present)
+    M1
+      module_expr (typedtree.ml[25,664+12]..typedtree.ml[25,664+17])
+        Tmod_apply Template
+        module_expr (typedtree.ml[25,664+12]..typedtree.ml[25,664+13])
+          Tmod_ident "T"
+        module_expr (typedtree.ml[25,664+15]..typedtree.ml[25,664+16])
+          Tmod_ident "A"
+  structure_item (typedtree.ml[26,682+0]..typedtree.ml[26,682+16])
+    Tstr_module (Present)
+    M2
+      module_expr (typedtree.ml[26,682+12]..typedtree.ml[26,682+16])
+        Tmod_apply Plain
+        module_expr (typedtree.ml[26,682+12]..typedtree.ml[26,682+13])
+          Tmod_ident "F"
+        module_expr (typedtree.ml[26,682+14]..typedtree.ml[26,682+15])
+          Tmod_ident "A"
+  structure_item (typedtree.ml[27,699+0]..typedtree.ml[27,699+16])
+    Tstr_module (Present)
+    M3
+      module_expr (typedtree.ml[27,699+12]..typedtree.ml[27,699+13])
+        Tmod_apply_unit Plain
+        module_expr (typedtree.ml[27,699+12]..typedtree.ml[27,699+13])
+          Tmod_ident "G"
+  structure_item (typedtree.ml[28,716+0]..typedtree.ml[28,716+16])
+    Tstr_module (Present)
+    M4
+      module_expr (typedtree.ml[28,716+12]..typedtree.ml[28,716+13])
+        Tmod_apply_unit Template
+        module_expr (typedtree.ml[28,716+12]..typedtree.ml[28,716+13])
+          Tmod_ident "H"
+  structure_item (typedtree.ml[29,733+0]..typedtree.ml[29,733+32])
+    Tstr_value (macro) Nonrec
+    [
+      <def>
+        pattern (typedtree.ml[29,733+9]..typedtree.ml[29,733+15])
+          Tpat_var "scaled"
+        expression (typedtree.ml[29,733+16]..typedtree.ml[29,733+32]) ghost
+          Texp_function
+          [
+            Nolabel
+            Param_pat
+              pattern (typedtree.ml[29,733+16]..typedtree.ml[29,733+17])
+                Tpat_var "x"
+          ]
+          Tfunction_body
+            expression (typedtree.ml[29,733+20]..typedtree.ml[29,733+32])
+              Texp_quote
+              expression (typedtree.ml[29,733+23]..typedtree.ml[29,733+29])
+                Texp_apply
+                expression (typedtree.ml[29,733+26]..typedtree.ml[29,733+27])
+                  Texp_ident "Stdlib!.*"
+                [
+                  <arg>
+                    Nolabel
+                    expression (typedtree.ml[29,733+23]..typedtree.ml[29,733+25])
+                      Texp_splice
+                      expression (typedtree.ml[29,733+23]..typedtree.ml[29,733+25])
+                        Texp_ident "x"
+                  <arg>
+                    Nolabel
+                    expression (typedtree.ml[29,733+28]..typedtree.ml[29,733+29])
+                      Texp_constant Const_int 2
+                ]
+    ]
+  structure_item (typedtree.ml[30,766+0]..typedtree.ml[30,766+14])
+    Tstr_value (static) Nonrec
+    [
+      <def>
+        pattern (typedtree.ml[30,766+5]..typedtree.ml[30,766+10])
+          Tpat_var "depth"
+        expression (typedtree.ml[30,766+13]..typedtree.ml[30,766+14])
+          Texp_constant Const_int 2
+    ]
+]
+

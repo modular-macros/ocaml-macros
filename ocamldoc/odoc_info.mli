@@ -525,6 +525,7 @@ module Module :
         mp_type : Types.module_type option ; (** the type *)
         mp_type_code : string ; (** the original code *)
         mp_kind : module_type_kind ; (** the way the parameter was built *)
+        mp_functor_kind : Asttypes.functor_kind ;
       }
 
     (** Different kinds of a module. *)
@@ -533,10 +534,8 @@ module Module :
       | Module_alias of module_alias (** Complete name and corresponding module if we found it *)
       | Module_functor of module_parameter * module_kind
                      (** A functor, with its parameter and the rest of its definition *)
-      | Module_apply of module_kind * module_kind
-                     (** A module defined by application of a functor. *)
-      | Module_apply_unit of module_kind
-                     (** A generative application of a functor. *)
+      | Module_apply of Asttypes.functor_kind * module_kind * module_kind
+      | Module_apply_unit of Asttypes.functor_kind * module_kind
       | Module_with of module_type_kind * string
                      (** A module whose type is a with ... constraint.
                         Should appear in interface files only. *)
@@ -637,6 +636,8 @@ module Module :
 
     (** [true] if the module is functor. *)
     val module_is_functor : t_module -> bool
+
+    val opening_paren : Asttypes.functor_kind -> string
 
     (** The list of couples (module parameter, optional description). *)
     val module_parameters : ?trans:bool-> t_module -> (module_parameter * text option) list

@@ -1,0 +1,6 @@
+File "local_application.ml", line 14, characters 41-46:
+14 | let z = let module I = struct module A = G$(V) end in I.A.g
+                                              ^^^^^
+Error: A template cannot be applied inside an expression.
+       Apply it at the top level of a structure (module M = F$(V))
+       and refer to that module here.
