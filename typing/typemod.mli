@@ -103,6 +103,10 @@ type hiding_error =
       user_loc: Location.t;
     }
 
+type staged_context =
+  | In_quotation
+  | In_compile_time_code
+
 type error =
     Cannot_apply of module_type
   | Not_included of Includemod.explanation
@@ -139,6 +143,7 @@ type error =
   | Cannot_alias of Path.t
   | Val_in_structure
   | Unexpected_hole
+  | Definition_in_staged_code of staged_context
   | Macro_is_not_function
   | Macro_binds_not_one_name
   | Macro_in_functor_argument
@@ -147,6 +152,9 @@ type error =
   | Macro_in_local_module
   | Local_compile_time_constructor
   | Macro_in_packed_unit of string
+  | Pack_in_compile_time_code
+  | Functor_in_compile_time_package of Ident.t
+  | Runtime_module_in_compile_time_code of Path.t option
   | Compile_time_code_in_recursive_module
 
 exception Error_forward of Location.error

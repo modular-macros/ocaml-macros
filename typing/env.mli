@@ -83,6 +83,10 @@ val with_level_down: t -> t
 val get_env_mode : t -> staging_mode
 val with_mode: staging_mode -> t -> t
 
+val is_compile_time_module : Ident.t -> t -> bool
+
+val module_shifts : t -> Path.t -> int list
+
 val in_static_init : t -> bool
 val with_static_init : bool -> t -> t
 

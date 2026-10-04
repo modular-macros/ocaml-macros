@@ -567,6 +567,7 @@ type t = {
   flags: int;
   env_staging_level: staging_level;
   env_staging_mode: staging_mode;
+  env_module_levels: staging_level Ident.Map.t;
   env_in_static_init: bool;
 }
 
@@ -836,6 +837,7 @@ let empty = {
   not_aliasable = Ident.empty;
   env_staging_level = 0;
   env_staging_mode = M_C;
+  env_module_levels = Ident.Map.empty;
   env_in_static_init = false;
  }
 
@@ -892,6 +894,11 @@ let with_level_down env = with_level (get_env_level env - 1) env
 
 let get_env_mode env = env.env_staging_mode
 let with_mode mode env = {env with env_staging_mode = mode}
+
+let is_compile_time_module id env =
+  match Ident.Map.find_opt id env.env_module_levels with
+  | Some level -> level < 0
+  | None -> false
 
 let in_static_init env = env.env_in_static_init
 let with_static_init b env = {env with env_in_static_init = b}
@@ -2306,6 +2313,10 @@ let store_module ?(update_summary=true) ~check
     else Env_module (env.summary, id, presence, force_module_decl md) in
   { env with
     modules = IdTbl.add id (Mod_local mda) env.modules;
+    env_module_levels =
+      if env.env_staging_level <> 0
+      then Ident.Map.add id env.env_staging_level env.env_module_levels
+      else env.env_module_levels;
     summary }
 
 let store_modtype ?(update_summary=true) id info shape env =
@@ -3273,10 +3284,13 @@ let module_shifts env path =
   let path =
     try normalize_module_path None env path with Not_found -> path
   in
-  match served_unit env path with
-  | Some s when String.Set.mem s !static_stage_units ->
-      if String.Set.mem s !run_stage_units then [-1; 0] else [-1]
-  | Some _ | None -> [0]
+  match Ident.Map.find_opt (Path.head path) env.env_module_levels with
+  | Some level -> [level]
+  | None ->
+      match served_unit env path with
+      | Some s when String.Set.mem s !static_stage_units ->
+          if String.Set.mem s !run_stage_units then [-1; 0] else [-1]
+      | Some _ | None -> [0]
 
 let serving_shift env path natural =
   let shift = get_env_level env - natural in

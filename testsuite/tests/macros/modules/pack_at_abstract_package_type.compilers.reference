@@ -1,0 +1,9 @@
+File "pack_at_abstract_package_type.ml", line 20, characters 19-22:
+20 |   $let p = (module X.B : X.S)
+                        ^^^
+Error: The module X.B is made at run time, so it cannot be bound
+       or packed in compile-time code
+       (the body of a generator or of a splice):
+       its contents are not available there.
+       Use a module from a compile-time library
+       (a directory given to -I-static), or unpack a compile-time package.

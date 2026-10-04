@@ -150,7 +150,7 @@ val compile_time_record_coercion:
 (* Typechecking *)
 
 val modtypes:
-  loc:Location.t -> Env.t -> mark:bool ->
+  ?relativity:Includecore.relativity -> loc:Location.t -> Env.t -> mark:bool ->
   module_type -> module_type -> module_coercion
 
 val modtypes_consistency:
