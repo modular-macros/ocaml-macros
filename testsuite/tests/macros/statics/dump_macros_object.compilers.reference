@@ -1,0 +1,2 @@
+(setglobal Dump_macros_object$macros!
+  (let (k =[int] (+ 20 1) twice =[int] (+ k k)) (makeblock 0 k 0 twice)))

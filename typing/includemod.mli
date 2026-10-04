@@ -142,6 +142,10 @@ val item_ident_name: Types.signature_item -> Ident.t * Location.t * field_desc
 val item_subst: Ident.t -> Types.signature_item -> Subst.t -> Subst.t
 val is_runtime_component: Types.signature_item -> bool
 
+val compile_time_record_coercion:
+  Env.t -> Types.module_type -> Typedtree.module_coercion ->
+  Typedtree.module_coercion
+
 
 (* Typechecking *)
 

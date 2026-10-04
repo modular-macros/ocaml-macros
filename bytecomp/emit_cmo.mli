@@ -19,3 +19,11 @@ val to_cmo :
   required_globals:Ident.Set.t ->
   Lambda.lambda ->
   unit
+
+val to_channel :
+  out_channel ->
+  source_file:string ->
+  prefix:string ->
+  required_globals:Ident.Set.t ->
+  Lambda.lambda ->
+  unit

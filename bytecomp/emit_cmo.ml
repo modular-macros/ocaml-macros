@@ -13,17 +13,18 @@
 (*                                                                        *)
 (**************************************************************************)
 
-let to_cmo ~source_file ~prefix ~required_globals lam =
+let to_channel oc ~source_file ~prefix ~required_globals lam =
   let unit_info =
     Unit_info.make ~check_modname:false ~source_file Impl prefix
   in
-  let artifact = Unit_info.cmo unit_info in
-  let filename = Unit_info.Artifact.filename artifact in
+  lam
+  |> Bytegen.compile_implementation (Unit_info.modname unit_info)
+  |> Emitcode.to_file oc (Unit_info.cmo unit_info) ~required_globals
+
+let to_cmo ~source_file ~prefix ~required_globals lam =
+  let filename = prefix ^ ".cmo" in
   let oc = open_out_bin filename in
   Misc.try_finally
     ~always:(fun () -> close_out oc)
     ~exceptionally:(fun () -> Misc.remove_file filename)
-    (fun () ->
-       lam
-       |> Bytegen.compile_implementation (Unit_info.modname unit_info)
-       |> Emitcode.to_file oc artifact ~required_globals)
+    (fun () -> to_channel oc ~source_file ~prefix ~required_globals lam)

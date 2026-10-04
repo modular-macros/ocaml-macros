@@ -21,8 +21,13 @@ open Typedtree
 open Lambda
 open Debuginfo.Scoped_location
 
+type world =
+  | Run_world
+  | Compile_world
+
 type context =
-  { splice_source : (context -> expression -> lambda_splice) option;
+  { world : world;
+    splice_source : (context -> expression -> lambda_splice) option;
     closing : Ident.t Ident.Map.t;
     quoted_variables : Ident.Set.t ref option }
 

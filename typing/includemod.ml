@@ -374,6 +374,52 @@ let is_runtime_component = function
   | Sig_module(_,Mp_present,_,_,_)
   | Sig_class(_,_,_,_) -> true
 
+let rec compile_time_record_coercion env mty cc =
+  match cc, Env.scrape_alias env mty with
+  | Tcoerce_structure (pos_cc_list, id_pos_list), Mty_signature sg ->
+      let env =
+        List.fold_left
+          (fun env item ->
+             match item with
+             | Sig_module (id, pres, md, _, _) ->
+                 Env.add_module_declaration ~check:false id pres md env
+             | Sig_modtype (id, decl, _) -> Env.add_modtype id decl env
+             | Sig_value _ | Sig_type _ | Sig_typext _
+             | Sig_class _ | Sig_class_type _ -> env)
+          env sg
+      in
+      let members = Array.of_list (List.filter is_runtime_component sg) in
+      let member (pos, cc) =
+        match cc with
+        | Tcoerce_alias (alias_env, path, cc_target) ->
+            (match Env.find_module path alias_env with
+             | md ->
+                 if Mtype.has_macro_components alias_env md.md_type
+                 then
+                   pos,
+                   Tcoerce_alias
+                     (alias_env, path,
+                      compile_time_record_coercion alias_env md.md_type
+                        cc_target)
+                 else pos, Tcoerce_none
+             | exception Not_found -> pos, cc)
+        | Tcoerce_structure _ | Tcoerce_functor _ ->
+            (match (if pos >= 0 then Some members.(pos) else None) with
+             | Some (Sig_module (_, _, md, _, _)) ->
+                 if Mtype.has_macro_components env md.md_type
+                 then pos, compile_time_record_coercion env md.md_type cc
+                 else pos, Tcoerce_none
+             | _ -> pos, cc)
+        | _ -> pos, cc
+      in
+      let aliased (id, pos, cc) =
+        let pos, cc = member (pos, cc) in
+        id, pos, cc
+      in
+      Tcoerce_structure
+        (List.map member pos_cc_list, List.map aliased id_pos_list)
+  | _ -> cc
+
 (* Print a coercion *)
 
 let rec print_list pr ppf = function

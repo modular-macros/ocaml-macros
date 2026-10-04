@@ -143,6 +143,7 @@ type error =
   | Macro_in_package
   | Macro_in_abstract_modtype
   | Macro_in_local_module
+  | Macro_in_packed_unit of string
   | Compile_time_code_in_recursive_module
 
 exception Error_forward of Location.error

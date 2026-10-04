@@ -150,6 +150,8 @@ val dump_rawlambda : bool ref
 val dump_lambda : bool ref
 val dump_static : bool ref
 val dump_rawstatic : bool ref
+val dump_macros_object : bool ref
+val dump_rawmacros_object : bool ref
 val dump_holes : bool ref
 val dump_rawclambda : bool ref
 val dump_clambda : bool ref

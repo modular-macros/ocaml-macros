@@ -44,8 +44,72 @@ type unsafe_info =
 type error =
   Circular_dependency of (Ident.t * unsafe_info) list
 | Conflicting_inline_attributes
+| Static_quotes_local of Ident.t
 
 exception Error of Location.t * error
+
+let in_compile_world ctx = ctx.world = Compile_world
+let in_run_world ctx = not (in_compile_world ctx)
+
+let in_world ctx world f = f { ctx with world }
+
+let compile_time_coercion ~ctx env mty cc =
+  if not (in_compile_world ctx) then cc
+  else match cc with
+  | Tcoerce_none -> Tcoerce_none
+  | _ -> Includemod.compile_time_record_coercion env mty cc
+
+let unit_compile_time_coercion ~ctx str cc =
+  compile_time_coercion ~ctx str.str_final_env (Mty_signature str.str_type) cc
+
+let rec transl_module_path ~ctx loc env path =
+  if not (in_compile_world ctx) then Lambda.transl_module_path loc env path
+  else
+    match Env.find_module path env with
+    | exception Not_found -> Lconst const_unit
+    | md ->
+        if not (Mtype.has_macro_components env md.md_type)
+        then Lconst const_unit
+        else
+          let rec named mty =
+            match mty with
+            | Mty_alias p ->
+                (match Env.find_module p env with
+                 | md -> named md.md_type
+                 | exception Not_found -> mty)
+            | _ -> mty
+          in
+          let mty = named md.md_type in
+          if Mtype.has_macro_components ~expand_aliases:false env mty
+          then transl_module_macros_path loc env path
+          else block_of_aliases ~ctx loc env mty
+
+and block_of_aliases ~ctx loc env mty =
+  match Mtype.scrape env mty with
+  | Mty_signature sg ->
+      let env =
+        List.fold_left
+          (fun env item ->
+             match item with
+             | Sig_module (id, pres, md, _, _) ->
+                 Env.add_module_declaration ~check:false id pres md env
+             | Sig_modtype (id, decl, _) -> Env.add_modtype id decl env
+             | Sig_value _ | Sig_type _ | Sig_typext _
+             | Sig_class _ | Sig_class_type _ -> env)
+          env sg
+      in
+      let member = function
+        | Sig_module (_, _, { md_type = Mty_alias p; _ }, _, _) ->
+            transl_module_path ~ctx loc env p
+        | Sig_module (_, _, md, _, _)
+          when Mtype.has_macro_components env md.md_type ->
+            block_of_aliases ~ctx loc env md.md_type
+        | _ -> lambda_unit
+      in
+      Lprim (Pmakeblock (0, Immutable, None),
+             List.map member (List.filter Includemod.is_runtime_component sg),
+             loc)
+  | Mty_functor _ | Mty_ident _ | Mty_alias _ -> lambda_unit
 
 let cons_opt x_opt xs =
   match x_opt with
@@ -67,20 +131,23 @@ let field_path path field =
 
 (* Compile type extensions *)
 
-let transl_type_extension ~scopes env rootpath tyext body =
+let transl_extension ~ctx ~scopes env rootpath ext =
+  if in_run_world ctx then
+    transl_extension_constructor ~scopes env
+      (field_path rootpath ext.ext_id) ext
+  else Lconst const_unit
+
+let transl_type_extension ~ctx ~scopes env rootpath tyext body =
   List.fold_right
     (fun ext body ->
-      let lam =
-        transl_extension_constructor ~scopes env
-          (field_path rootpath ext.ext_id) ext
-      in
+      let lam = transl_extension ~ctx ~scopes env rootpath ext in
       Llet(Strict, Pgenval, ext.ext_id, lam, body))
     tyext.tyext_constructors
     body
 
 (* Compile a coercion *)
 
-let rec apply_coercion loc strict restr arg =
+let rec apply_coercion ~ctx loc strict restr arg =
   match restr with
     Tcoerce_none ->
       arg
@@ -92,30 +159,30 @@ let rec apply_coercion loc strict restr arg =
         in
         let lam =
           Lprim(Pmakeblock(0, Immutable, None),
-                List.map (apply_coercion_field loc get_field) pos_cc_list,
+                List.map (apply_coercion_field ~ctx loc get_field) pos_cc_list,
                 loc)
         in
-        wrap_id_pos_list loc id_pos_list get_field lam)
+        wrap_id_pos_list ~ctx loc id_pos_list get_field lam)
   | Tcoerce_functor(cc_arg, cc_res) ->
       let param = Ident.create_local "funarg" in
-      let carg = apply_coercion loc Alias cc_arg (Lvar param) in
-      apply_coercion_result loc strict arg [param, Pgenval] [carg] cc_res
+      let carg = apply_coercion ~ctx loc Alias cc_arg (Lvar param) in
+      apply_coercion_result ~ctx loc strict arg [param, Pgenval] [carg] cc_res
   | Tcoerce_primitive { pc_loc = _; pc_desc; pc_env; pc_type; } ->
       Translprim.transl_primitive loc pc_desc pc_env pc_type None
   | Tcoerce_alias (env, path, cc) ->
-      let lam = transl_module_path loc env path in
+      let lam = transl_module_path ~ctx loc env path in
       name_lambda strict arg
-        (fun _ -> apply_coercion loc Alias cc lam)
+        (fun _ -> apply_coercion ~ctx loc Alias cc lam)
 
-and apply_coercion_field loc get_field (pos, cc) =
-  apply_coercion loc Alias cc (get_field pos)
+and apply_coercion_field ~ctx loc get_field (pos, cc) =
+  apply_coercion ~ctx loc Alias cc (get_field pos)
 
-and apply_coercion_result loc strict funct params args cc_res =
+and apply_coercion_result ~ctx loc strict funct params args cc_res =
   match cc_res with
   | Tcoerce_functor(cc_arg, cc_res) ->
     let param = Ident.create_local "funarg" in
-    let arg = apply_coercion loc Alias cc_arg (Lvar param) in
-    apply_coercion_result loc strict funct
+    let arg = apply_coercion ~ctx loc Alias cc_arg (Lvar param) in
+    apply_coercion_result ~ctx loc strict funct
       ((param, Pgenval) :: params) (arg :: args) cc_res
   | _ ->
       name_lambda strict funct
@@ -129,7 +196,7 @@ and apply_coercion_result loc strict funct params args cc_res =
                         stub = true;
                         may_fuse_arity = true; }
              ~loc
-             ~body:(apply_coercion
+             ~body:(apply_coercion ~ctx
                    loc Strict cc_res
                    (Lapply{
                       ap_loc=loc;
@@ -140,7 +207,7 @@ and apply_coercion_result loc strict funct params args cc_res =
                       ap_specialised=Default_specialise;
                     })))
 
-and wrap_id_pos_list loc id_pos_list get_field lam =
+and wrap_id_pos_list ~ctx loc id_pos_list get_field lam =
   let fv = free_variables lam in
   (*Format.eprintf "%a@." Printlambda.lambda lam;
   Ident.Set.iter (fun id -> Format.eprintf "%a " Ident.print id) fv;
@@ -149,7 +216,7 @@ and wrap_id_pos_list loc id_pos_list get_field lam =
     List.fold_left (fun (lam, fv, s) (id',pos,c) ->
       if Ident.Set.mem id' fv then
         let id'' = Ident.create_local (Ident.name id') in
-        let rhs = apply_coercion loc Alias c (get_field pos) in
+        let rhs = apply_coercion ~ctx loc Alias c (get_field pos) in
         let fv_rhs = free_variables rhs in
         (Llet(Alias, Pgenval, id'', rhs, lam),
          Ident.Set.union fv fv_rhs,
@@ -159,10 +226,6 @@ and wrap_id_pos_list loc id_pos_list get_field lam =
   in
   if s == Ident.Map.empty then lam else Lambda.rename s lam
 
-
-(* Compose two coercions
-   apply_coercion c1 (apply_coercion c2 e) behaves like
-   apply_coercion (compose_coercions c1 c2) e. *)
 
 let rec compose_coercions c1 c2 =
   match (c1, c2) with
@@ -198,19 +261,6 @@ let rec compose_coercions c1 c2 =
       Tcoerce_alias (env, path, compose_coercions c1 c2)
   | (_, _) ->
       fatal_error "Translmod.compose_coercions"
-
-(*
-let apply_coercion a b c =
-  Format.eprintf "@[<2>apply_coercion@ %a@]@." Includemod.print_coercion b;
-  apply_coercion a b c
-
-let compose_coercions c1 c2 =
-  let c3 = compose_coercions c1 c2 in
-  let open Includemod in
-  Format.eprintf "@[<2>compose_coercions@ (%a)@ (%a) =@ %a@]@."
-    print_coercion c1 print_coercion c2 print_coercion c3;
-  c3
-*)
 
 (* Record the primitive declarations occurring in the module compiled *)
 
@@ -485,6 +535,58 @@ let merge_functors ~scopes mexp coercion root_path =
   in
   merge ~scopes mexp coercion root_path [] Default_inline
 
+let check_static_quotes ~ctx ~scopes vb =
+  match
+    Ident.Set.choose_opt (Translcore.quoted_variables ~ctx ~scopes vb.vb_expr)
+  with
+  | None -> ()
+  | Some id -> raise (Error (vb.vb_loc, Static_quotes_local id))
+
+let binds_at_compile_time ?expand_aliases (me : Typedtree.module_expr) =
+  Mtype.has_macro_components ?expand_aliases me.mod_env me.mod_type
+  || Typemod.has_compile_time_bindings ?expand_aliases me
+
+let item_binds_at_compile_time ?expand_aliases (item : Typedtree.structure_item)
+  =
+  let binds me = binds_at_compile_time ?expand_aliases me in
+  match item.str_desc with
+  | Tstr_value (_, Static, _) -> true
+  | Tstr_module { mb_presence = Mp_absent; _ } ->
+      false
+  | Tstr_module mb -> binds mb.mb_expr
+  | Tstr_recmodule mbs -> List.exists (fun mb -> binds mb.mb_expr) mbs
+  | Tstr_include incl -> binds_at_compile_time incl.incl_mod
+  | Tstr_open od -> binds od.open_expr
+  | Tstr_value (_, Value, _) | Tstr_eval _ | Tstr_primitive _ | Tstr_type _
+  | Tstr_typext _ | Tstr_exception _ | Tstr_modtype _ | Tstr_class _
+  | Tstr_class_type _ | Tstr_attribute _ ->
+      false
+
+let has_compile_time_part str =
+  List.exists (item_binds_at_compile_time ~expand_aliases:false)
+    str.str_items
+
+let item_bound_idents (item : Typedtree.structure_item) =
+  match item.str_desc with
+  | Tstr_value (_, _, vbs) -> let_bound_idents vbs
+  | Tstr_typext tyext ->
+      List.map (fun ext -> ext.ext_id) tyext.tyext_constructors
+  | Tstr_exception ext -> [ext.tyexn_constructor.ext_id]
+  | Tstr_module { mb_presence = Mp_present; mb_id; _ } -> Option.to_list mb_id
+  | Tstr_recmodule mbs -> List.filter_map (fun mb -> mb.mb_id) mbs
+  | Tstr_class cls -> List.map (fun (ci, _) -> ci.ci_id_class) cls
+  | Tstr_include incl -> bound_value_identifiers incl.incl_type
+  | Tstr_open od -> bound_value_identifiers od.open_bound_items
+  | Tstr_module { mb_presence = Mp_absent; _ } | Tstr_eval _
+  | Tstr_primitive _ | Tstr_type _ | Tstr_modtype _ | Tstr_class_type _
+  | Tstr_attribute _ -> []
+
+let dummy_slots ids next fields =
+  let body = next (List.rev_append ids fields) in
+  List.fold_right
+    (fun id body -> Llet (Alias, Pgenval, id, Lconst const_unit, body))
+    ids body
+
 let rec compile_functor ~ctx ~scopes mexp coercion root_path loc =
   let functor_params_rev, body, body_path, res_coercion, inline_attribute =
     merge_functors ~scopes mexp coercion root_path
@@ -493,7 +595,7 @@ let rec compile_functor ~ctx ~scopes mexp coercion root_path loc =
   let params, body =
     List.fold_left (fun (params, body) (param, loc, arg_coercion) ->
         let param' = Ident.rename param in
-        let arg = apply_coercion loc Alias arg_coercion (Lvar param') in
+        let arg = apply_coercion ~ctx loc Alias arg_coercion (Lvar param') in
         let params = (param', Pgenval) :: params in
         let body = Llet (Alias, Pgenval, param, arg, body) in
         params, body)
@@ -520,11 +622,17 @@ let rec compile_functor ~ctx ~scopes mexp coercion root_path loc =
 (* Compile a module expression *)
 
 and transl_module ~ctx ~scopes cc rootpath mexp =
+  begin match mexp.mod_desc with
+  | (Tmod_functor _ | Tmod_apply _ | Tmod_apply_unit _)
+    when in_compile_world ctx ->
+      Misc.fatal_error "mixed functors: not implemented"
+  | _ -> ()
+  end;
   let loc = of_location ~scopes mexp.mod_loc in
   match mexp.mod_desc with
   | Tmod_ident (path,_) ->
-      apply_coercion loc Strict cc
-        (transl_module_path loc mexp.mod_env path)
+      apply_coercion ~ctx loc Strict cc
+        (transl_module_path ~ctx loc mexp.mod_env path)
   | Tmod_structure str ->
       transl_struct ~ctx ~scopes loc [] cc rootpath str
   | Tmod_functor _ ->
@@ -536,16 +644,20 @@ and transl_module ~ctx ~scopes cc rootpath mexp =
   | Tmod_apply_unit funct ->
       transl_apply ~ctx ~scopes ~loc ~cc mexp.mod_env funct lambda_unit
   | Tmod_constraint(arg, _, _, ccarg) ->
-      transl_module ~ctx ~scopes (compose_coercions cc ccarg) rootpath arg
+      let cc =
+        compile_time_coercion ~ctx arg.mod_env arg.mod_type
+          (compose_coercions cc ccarg)
+      in
+      transl_module ~ctx ~scopes cc rootpath arg
   | Tmod_unpack(arg, _) ->
-      apply_coercion loc Strict cc (Translcore.transl_exp ~ctx ~scopes arg)
+      apply_coercion ~ctx loc Strict cc (Translcore.transl_exp ~ctx ~scopes arg)
 
 and transl_apply ~ctx ~scopes ~loc ~cc mod_env funct translated_arg =
   let inlined_attribute =
     Translattribute.get_inlined_attribute_on_module funct
   in
   oo_wrap mod_env true
-    (apply_coercion loc Strict cc)
+    (apply_coercion ~ctx loc Strict cc)
     (Lapply{
        ap_loc=loc;
        ap_func=transl_module ~ctx ~scopes Tcoerce_none None funct;
@@ -589,13 +701,13 @@ and transl_structure ~ctx ~scopes loc fields cc rootpath final_env = function
                           Translprim.transl_primitive
                             (of_location ~scopes p.pc_loc)
                             p.pc_desc p.pc_env p.pc_type None
-                      | _ -> apply_coercion loc Strict cc (get_field pos))
+                      | _ -> apply_coercion ~ctx loc Strict cc (get_field pos))
                     pos_cc_list, loc)
             and id_pos_list =
               List.filter (fun (id,_,_) -> not (Ident.Set.mem id ids))
                 id_pos_list
             in
-            wrap_id_pos_list loc id_pos_list get_field lam
+            wrap_id_pos_list ~ctx loc id_pos_list get_field lam
         | _ ->
             fatal_error "Translmod.transl_structure"
       in
@@ -616,12 +728,27 @@ and transl_structure ~ctx ~scopes loc fields cc rootpath final_env = function
            transl_structure ~ctx ~scopes loc fields cc rootpath final_env rem)
 
 and transl_struct_item ~ctx ~scopes fields rootpath item next =
+  if in_compile_world ctx && not (item_binds_at_compile_time item) then
+    dummy_slots (item_bound_idents item) next fields
+  else
   match item.str_desc with
   | Tstr_eval (expr, _) ->
       let body = next fields in
       Lsequence(transl_exp ~ctx ~scopes expr, body)
-  | Tstr_value(_, Static, _) ->
-      Misc.fatal_error "static bindings: not implemented"
+  | Tstr_value(rec_flag, Static, pat_expr_list)
+    when in_compile_world ctx ->
+      List.iter
+        (fun vb ->
+           Translcore.check_no_objects vb.vb_expr;
+           check_static_quotes ~ctx ~scopes vb)
+        pat_expr_list;
+      let mk_lam_let =
+        transl_let ~ctx ~scopes ~in_structure:true rec_flag pat_expr_list in
+      let ext_fields =
+        List.rev_append (let_bound_idents pat_expr_list) fields in
+      mk_lam_let (next ext_fields)
+  | Tstr_value(_, Static, pat_expr_list) ->
+      dummy_slots (let_bound_idents pat_expr_list) next fields
   | Tstr_value(rec_flag, Value, pat_expr_list) ->
       (* Translate bindings first *)
       let mk_lam_let =
@@ -639,16 +766,14 @@ and transl_struct_item ~ctx ~scopes fields rootpath item next =
   | Tstr_typext(tyext) ->
       let ids = List.map (fun ext -> ext.ext_id) tyext.tyext_constructors in
       let body = next (List.rev_append ids fields) in
-      transl_type_extension ~scopes item.str_env rootpath tyext body
+      transl_type_extension ~ctx ~scopes item.str_env rootpath tyext body
   | Tstr_exception ext ->
       let id = ext.tyexn_constructor.ext_id in
-      let path = field_path rootpath id in
+      let lam =
+        transl_extension ~ctx ~scopes item.str_env rootpath
+          ext.tyexn_constructor in
       let body = next (id::fields) in
-      Llet(Strict, Pgenval, id,
-           transl_extension_constructor ~scopes
-             item.str_env
-             path
-             ext.tyexn_constructor, body)
+      Llet(Strict, Pgenval, id, lam, body)
   | Tstr_module ({mb_presence=Mp_present} as mb) ->
       let id = mb.mb_id in
       (* Translate module first *)
@@ -766,13 +891,14 @@ let scan_used_globals lam =
 
 type linked_part =
   | Run_time_object
+  | Compile_time_object
   | Static_program
 
 let required_globals ~flambda part body =
   let compile_time =
     match part with
     | Run_time_object -> false
-    | Static_program -> true
+    | Compile_time_object | Static_program -> true
   in
   let globals = scan_used_globals body in
   let add_global id req =
@@ -793,6 +919,8 @@ let required_globals ~flambda part body =
     | Static_program ->
         List.filter (fun id -> Env.is_static_stage_unit (Ident.name id))
           (Env.get_required_globals ~compile_time:true)
+    | Compile_time_object ->
+        []
   in
   List.fold_right add_global units required
 
@@ -833,6 +961,9 @@ let transl_implementation ~ctx module_name (str, cc) =
            Loc_unknown)
   in
   { implementation with code }
+
+let macros_global module_name =
+  Ident.create_persistent (Unit_info.macros_modname module_name)
 
 (* Build the list of value identifiers defined by a toplevel structure
    (excluding primitive declarations). *)
@@ -981,16 +1112,16 @@ let nat_toplevel_name id =
   with Not_found ->
     fatal_error("Translmod.nat_toplevel_name: " ^ Ident.unique_name id)
 
-let field_of_str loc str =
+let field_of_str ~ctx loc str =
   let ids = Array.of_list (defined_idents str.str_items) in
   fun (pos, cc) ->
     match cc with
     | Tcoerce_primitive { pc_loc = _; pc_desc; pc_env; pc_type; } ->
         Translprim.transl_primitive loc pc_desc pc_env pc_type None
     | Tcoerce_alias (env, path, cc) ->
-        let lam = transl_module_path loc env path in
-        apply_coercion loc Alias cc lam
-    | _ -> apply_coercion loc Strict cc (Lvar ids.(pos))
+        let lam = transl_module_path ~ctx loc env path in
+        apply_coercion ~ctx loc Alias cc lam
+    | _ -> apply_coercion ~ctx loc Strict cc (Lvar ids.(pos))
 
 let hole_variables = ref Ident.Map.empty
 
@@ -1033,8 +1164,18 @@ let transl_store_structure ~ctx ~scopes glob map prims aliases str =
         | Tstr_eval (expr, _attrs) ->
             Lsequence(lambda_subst subst (transl_exp ~ctx ~scopes expr),
                       transl_store ~scopes rootpath subst cont rem)
-        | Tstr_value(_, Static, _) ->
-            Misc.fatal_error "static bindings: not implemented"
+        | Tstr_value(_, Static, pat_expr_list) ->
+            let ids = let_bound_idents pat_expr_list in
+            let lam =
+              List.fold_right
+                (fun id body ->
+                   Llet (Alias, Pgenval, id, Lconst const_unit, body))
+                ids
+                (store_idents Loc_unknown ids)
+            in
+            Lsequence(lambda_subst subst lam,
+                      transl_store ~scopes rootpath
+                        (add_idents false ids subst) cont rem)
         | Tstr_value(rec_flag, Value, pat_expr_list) ->
             let ids = let_bound_idents pat_expr_list in
             let lam =
@@ -1054,7 +1195,7 @@ let transl_store_structure ~ctx ~scopes glob map prims aliases str =
               List.map (fun ext -> ext.ext_id) tyext.tyext_constructors
             in
             let lam =
-              transl_type_extension ~scopes item.str_env rootpath tyext
+              transl_type_extension ~ctx ~scopes item.str_env rootpath tyext
                                     (store_idents Loc_unknown ids)
             in
             Lsequence(lambda_subst subst lam,
@@ -1131,7 +1272,7 @@ let transl_store_structure ~ctx ~scopes glob map prims aliases str =
             in
             (* Careful: see next case *)
             let subst = !transl_store_subst in
-            let field = field_of_str loc str in
+            let field = field_of_str ~ctx loc str in
             Lsequence(lam,
                       Llet(Strict, Pgenval, id,
                            lambda_subst subst
@@ -1209,7 +1350,7 @@ let transl_store_structure ~ctx ~scopes glob map prims aliases str =
                    a difference of behavior compared to bytecode. *)
             in
             let subst = !transl_store_subst in
-            let field = field_of_str (of_location ~scopes loc) str in
+            let field = field_of_str ~ctx (of_location ~scopes loc) str in
             let ids0 = bound_value_identifiers incl_type in
             let rec loop ids args =
               match ids, args with
@@ -1310,7 +1451,7 @@ let transl_store_structure ~ctx ~scopes glob map prims aliases str =
   and store_ident loc id =
     try
       let (pos, cc) = Ident.find_same id map in
-      let init_val = apply_coercion loc Alias cc (Lvar id) in
+      let init_val = apply_coercion ~ctx loc Alias cc (Lvar id) in
       Lprim(Psetfield(pos, Pointer, Root_initialization),
             [Lprim(Pgetglobal glob, [], loc); init_val],
             loc)
@@ -1347,8 +1488,8 @@ let transl_store_structure ~ctx ~scopes glob map prims aliases str =
               cont)
 
   and store_alias (pos, env, path, cc) =
-    let path_lam = transl_module_path Loc_unknown env path in
-    let init_val = apply_coercion Loc_unknown Strict cc path_lam in
+    let path_lam = transl_module_path ~ctx Loc_unknown env path in
+    let init_val = apply_coercion ~ctx Loc_unknown Strict cc path_lam in
     Lprim(Psetfield(pos, Pointer, Root_initialization),
           [Lprim(Pgetglobal glob, [], Loc_unknown);
            init_val],
@@ -1459,8 +1600,9 @@ let call_static_support m args =
            ap_inlined = Default_inline;
            ap_specialised = Default_specialise }
 
-let transl_static_program ?(native = false) module_name (str, cc)
-    ~source_file =
+let transl_compile_time_code ?(native = false) ?(run_time = true)
+    module_name (str, cc) ~source_file =
+  Translprim.clear_used_primitives ();
   let module_id = Ident.create_persistent module_name in
   let scopes = enter_module_definition ~scopes:empty_scopes module_id in
   let static_report loc what body =
@@ -1470,69 +1612,96 @@ let transl_static_program ?(native = false) module_name (str, cc)
        Lambda.thunk (Ident.create_local "*report*") body]
   in
   let ctx = initial_context () in
-  let pending_splices = ref [] in
-  let splice_thunk ctx spl_exp =
+  let compile_time_object =
     protect_refs [R (Clflags.native_code, false)] @@ fun () ->
-    Translcore.check_no_objects spl_exp;
-    let roots = Translcore.quoted_variables ~ctx ~scopes spl_exp in
-    let originals, fresh_vars, code =
-      Translquote.transl_close_function Location.none roots
-        (fun closing ->
-           Translcore.transl_exp ~ctx:{ ctx with closing } ~scopes spl_exp)
+    let code =
+      in_world ctx Compile_world @@ fun ctx ->
+        let cc = unit_compile_time_coercion ~ctx str cc in
+        Lprim (Psetglobal (macros_global module_name),
+               [transl_struct ~ctx ~scopes Loc_unknown [] cc
+                  (Some (Path.Pident module_id)) str],
+               Loc_unknown)
     in
-    let code = static_report spl_exp.exp_loc "this splice" code in
-    let h = Ident.create_local "*splice*" in
-    let params, sp_code =
-      match fresh_vars with
-      | [] ->
-          [ (Ident.create_local "*unit*", Pgenval) ],
-          Lapply { ap_func = Lvar h; ap_args = [ lambda_unit ];
-                   ap_loc = Loc_unknown; ap_tailcall = Default_tailcall;
-                   ap_inlined = Default_inline;
-                   ap_specialised = Default_specialise }
-      | _ -> List.map (fun v -> (v, Pgenval)) fresh_vars, Lvar h
+    { module_ident = macros_global module_name;
+      main_module_block_size =
+        module_block_size (bound_value_identifiers str.str_type) cc;
+      required_globals =
+        required_globals ~flambda:false Compile_time_object code;
+      code }
+  in
+  if not run_time then compile_time_object, None
+  else begin
+    let pending_splices = ref [] in
+    let splice_thunk ctx spl_exp =
+      protect_refs [R (Clflags.native_code, false)] @@ fun () ->
+      Translcore.check_no_objects spl_exp;
+      let check_ident iter e =
+        match e.exp_desc with
+        | Texp_ident (_, _, desc) when desc.val_macro = Static ->
+            Misc.fatal_error "static bindings in splices: not implemented"
+        | _ -> Tast_iterator.default_iterator.expr iter e
+      in
+      check_ident { Tast_iterator.default_iterator with expr = check_ident }
+        spl_exp;
+      let roots = Translcore.quoted_variables ~ctx ~scopes spl_exp in
+      let originals, fresh_vars, code =
+        Translquote.transl_close_function Location.none roots
+          (fun closing ->
+             Translcore.transl_exp ~ctx:{ ctx with closing } ~scopes spl_exp)
+      in
+      let code = static_report spl_exp.exp_loc "this splice" code in
+      let h = Ident.create_local "*splice*" in
+      let params, sp_code =
+        match fresh_vars with
+        | [] ->
+            [ (Ident.create_local "*unit*", Pgenval) ],
+            Lapply { ap_func = Lvar h; ap_args = [ lambda_unit ];
+                     ap_loc = Loc_unknown; ap_tailcall = Default_tailcall;
+                     ap_inlined = Default_inline;
+                     ap_specialised = Default_specialise }
+        | _ -> List.map (fun v -> (v, Pgenval)) fresh_vars, Lvar h
+      in
+      let fn =
+        lfunction ~kind:Curried ~params ~return:Pgenval ~body:code
+          ~attr:default_function_attribute ~loc:Loc_unknown
+      in
+      pending_splices := (spl_exp.exp_loc, h, fn) :: !pending_splices;
+      { sp_code; sp_args = originals; sp_loc = Loc_unknown }
     in
-    let fn =
-      lfunction ~kind:Curried ~params ~return:Pgenval ~body:code
-        ~attr:default_function_attribute ~loc:Loc_unknown
+    let run_time =
+      let ctx = { ctx with splice_source = Some splice_thunk } in
+      if not native then transl_implementation ~ctx module_name (str, cc)
+      else if Config.flambda then
+        transl_implementation_flambda ~ctx module_name (str, cc)
+      else transl_store_implementation ~ctx module_name (str, cc)
     in
-    pending_splices := (spl_exp.exp_loc, h, fn) :: !pending_splices;
-    { sp_code; sp_args = originals; sp_loc = Loc_unknown }
-  in
-  let run_time =
-    let ctx = { ctx with splice_source = Some splice_thunk } in
-    if not native then transl_implementation ~ctx module_name (str, cc)
-    else if Config.flambda then
-      transl_implementation_flambda ~ctx module_name (str, cc)
-    else transl_store_implementation ~ctx module_name (str, cc)
-  in
-  let emit =
-    let position ((loc : Location.t), _, _) = loc.loc_start.pos_cnum in
-    List.fold_right
-      (fun (_, h, code) body -> Llet (Strict, Pgenval, h, code, body))
-      (List.stable_sort (fun f f' -> Int.compare (position f) (position f'))
-         (List.rev !pending_splices))
-      (call_static_support "Static_holes"
-         [Translquote.quote_module_holes run_time.code])
-  in
-  let static_id = Ident.create_persistent (module_name ^ "$static") in
-  let code =
-    Lsequence
-      (emit,
-       Lprim (Psetglobal static_id,
-              [Lprim (Pmakeblock (0, Immutable, None),
-                      [Lconst const_unit], Loc_unknown)],
-              Loc_unknown))
-  in
-  let code =
-    static_report (Location.in_file source_file)
-      "the compile-time part of this unit" code
-  in
-  { module_ident = static_id;
-    main_module_block_size = 1;
-    required_globals = required_globals ~flambda:false Static_program code;
-    code },
-  run_time
+    let static_id = Ident.create_persistent (module_name ^ "$static") in
+    let code =
+      let position ((loc : Location.t), _, _) = loc.loc_start.pos_cnum in
+      List.fold_right
+        (fun (_, h, code) body -> Llet (Strict, Pgenval, h, code, body))
+        (List.stable_sort (fun f f' -> Int.compare (position f) (position f'))
+           (List.rev !pending_splices))
+        (Lsequence
+           (call_static_support "Static_holes"
+              [Translquote.quote_module_holes run_time.code],
+            Lprim (Psetglobal static_id,
+                   [Lprim (Pmakeblock (0, Immutable, None),
+                           [Lconst const_unit], Loc_unknown)],
+                   Loc_unknown)))
+    in
+    let code =
+      static_report (Location.in_file source_file)
+        "the compile-time part of this unit" code
+    in
+    compile_time_object,
+    Some ({ module_ident = static_id;
+            main_module_block_size = 1;
+            required_globals =
+              required_globals ~flambda:false Static_program code;
+            code },
+          run_time)
+  end
 
 (* Compile a toplevel phrase *)
 
@@ -1594,7 +1763,7 @@ let transl_toplevel_item ~ctx ~scopes item =
          in a Lsequence returning unit. *)
       transl_exp ~ctx ~scopes expr
   | Tstr_value(_, Static, _) ->
-      Misc.fatal_error "static bindings: not implemented"
+      Misc.fatal_error "static bindings in the toplevel: not implemented"
   | Tstr_value(rec_flag, Value, pat_expr_list) ->
       let idents = let_bound_idents pat_expr_list in
       transl_let ~ctx ~scopes ~in_structure:true rec_flag pat_expr_list
@@ -1606,7 +1775,7 @@ let transl_toplevel_item ~ctx ~scopes item =
       (* we need to use unique name in case of multiple
          definitions of the same extension constructor in the toplevel *)
       List.iter set_toplevel_unique_name idents;
-        transl_type_extension ~scopes item.str_env None tyext
+        transl_type_extension ~ctx ~scopes item.str_env None tyext
           (make_sequence toploop_setvalue_id idents)
   | Tstr_exception ext ->
       set_toplevel_unique_name ext.tyexn_constructor.ext_id;
@@ -1709,37 +1878,22 @@ let get_component = function
     None -> Lconst const_unit
   | Some id -> Lprim(Pgetglobal id, [], Loc_unknown)
 
-let transl_package_flambda component_names coercion =
+let transl_package_flambda ~ctx component_names coercion =
   module_block_size component_names coercion,
-  apply_coercion Loc_unknown Strict coercion
+  apply_coercion ~ctx Loc_unknown Strict coercion
     (Lprim(Pmakeblock(0, Immutable, None),
            List.map get_component component_names,
            Loc_unknown))
 
-let transl_package component_names target_name coercion =
+let transl_package ~ctx component_names target_name coercion =
   let components =
     Lprim(Pmakeblock(0, Immutable, None),
           List.map get_component component_names, Loc_unknown) in
   Lprim(Psetglobal target_name,
-        [apply_coercion Loc_unknown Strict coercion components],
+        [apply_coercion ~ctx Loc_unknown Strict coercion components],
         Loc_unknown)
-  (*
-  let components =
-    match coercion with
-      Tcoerce_none ->
-        List.map get_component component_names
-    | Tcoerce_structure (pos_cc_list, id_pos_list) ->
-              (* ignore id_pos_list as the ids are already bound *)
-        let g = Array.of_list component_names in
-        List.map
-          (fun (pos, cc) -> apply_coercion Strict cc (get_component g.(pos)))
-          pos_cc_list
-    | _ ->
-        assert false in
-  Lprim(Psetglobal target_name, [Lprim(Pmakeblock(0, Immutable), components)])
-   *)
 
-let transl_store_package component_names target_name coercion =
+let transl_store_package ~ctx component_names target_name coercion =
   let rec make_sequence fn pos arg =
     match arg with
       [] -> lambda_unit
@@ -1763,7 +1917,7 @@ let transl_store_package component_names target_name coercion =
       let blk = Ident.create_local "block" in
       (List.length pos_cc_list,
        Llet (Strict, Pgenval, blk,
-             apply_coercion Loc_unknown Strict coercion components,
+             apply_coercion ~ctx Loc_unknown Strict coercion components,
              make_sequence
                (fun pos _id ->
                  Lprim(Psetfield(pos, Pointer, Root_initialization),
@@ -1772,17 +1926,6 @@ let transl_store_package component_names target_name coercion =
                               [Lvar blk], Loc_unknown)],
                        Loc_unknown))
                0 pos_cc_list))
-  (*
-              (* ignore id_pos_list as the ids are already bound *)
-      let id = Array.of_list component_names in
-      (List.length pos_cc_list,
-       make_sequence
-         (fun dst (src, cc) ->
-           Lprim(Psetfield(dst, false),
-                 [Lprim(Pgetglobal target_name, []);
-                  apply_coercion Strict cc (get_component id.(src))]))
-         0 pos_cc_list)
-  *)
   | _ -> assert false
 
 let transl_implementation_flambda module_name str_cc =
@@ -1799,6 +1942,17 @@ let transl_store_implementation module_name str_cc =
 
 let transl_toplevel_definition str =
   transl_toplevel_definition ~ctx:(initial_context ()) str
+
+let transl_package_flambda component_names coercion =
+  transl_package_flambda ~ctx:(initial_context ()) component_names coercion
+
+let transl_package component_names target_name coercion =
+  transl_package ~ctx:(initial_context ()) component_names target_name
+    coercion
+
+let transl_store_package component_names target_name coercion =
+  transl_store_package ~ctx:(initial_context ()) component_names target_name
+    coercion
 
 (* Error report *)
 
@@ -1862,6 +2016,13 @@ let report_error loc = function
   | Conflicting_inline_attributes ->
       Location.errorf "@[Conflicting %a attributes@]"
         Style.inline_code "inline"
+  | Static_quotes_local id ->
+      Location.errorf ~loc
+        "The quotations in this static binding capture %a,@ \
+         a run-time name of the enclosing module or functor.@ \
+         A static value's quotations may only name run-time values@ \
+         of other compilation units (global values)."
+        Style.inline_code (Ident.name id)
 
 let () =
   Location.register_error_of_exn

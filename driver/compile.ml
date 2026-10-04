@@ -58,8 +58,8 @@ let emit_bytecode i (bytecode, required_globals) =
     )
 
 let implementation ~start_from ~source_file ~output_prefix =
-  let backend info typed =
-    Static_link.implementation ~native:false info typed
+  let backend macros_object info typed =
+    Static_link.implementation ~native:false macros_object info typed
       ~fallback:(fun () -> emit_bytecode info (to_bytecode info typed))
       ~finish:(fun program ->
         emit_bytecode info
@@ -69,6 +69,8 @@ let implementation ~start_from ~source_file ~output_prefix =
   let unit_info = Unit_info.make ~source_file Impl output_prefix in
   with_info ~dump_ext:"cmo" unit_info @@ fun info ->
   match (start_from : Clflags.Compiler_pass.t) with
-  | Parsing -> Compile_common.implementation info ~backend
+  | Parsing ->
+      Static_link.with_macros_object info @@ fun macros_object ->
+      Compile_common.implementation info ~backend:(backend macros_object)
   | _ -> Misc.fatal_errorf "Cannot start from %s"
            (Clflags.Compiler_pass.to_string start_from)

@@ -50,14 +50,20 @@ let check_no_objects ?(anywhere = false) (e : Typedtree.expression) =
 
 let use_dup_for_constant_mutable_arrays_bigger_than = 4
 
+type world =
+  | Run_world
+  | Compile_world
+
 type context =
-  { splice_source : (context -> expression -> lambda_splice) option;
+  { world : world;
+    splice_source : (context -> expression -> lambda_splice) option;
     closing : Ident.t Ident.Map.t;
     quoted_variables : Ident.Set.t ref option;
  }
 
 let initial_context () =
-  { splice_source = None;
+  { world = Run_world;
+    splice_source = None;
     closing = Ident.Map.empty;
     quoted_variables = None }
 

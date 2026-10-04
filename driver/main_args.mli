@@ -132,6 +132,8 @@ module type Compiler_options = sig
   val _match_context_rows : int -> unit
   val _dstatic : unit -> unit
   val _drawstatic : unit -> unit
+  val _dmacros_object : unit -> unit
+  val _drawmacros_object : unit -> unit
   val _dholes : unit -> unit
   val _dtimings : unit -> unit
   val _dprofile : unit -> unit

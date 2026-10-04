@@ -128,45 +128,117 @@ let simplify_compile_time lam =
   Misc.protect_refs [ Misc.R (Clflags.native_code, false) ]
     (fun () -> Simplif.simplify_lambda lam)
 
-let build_static_program ~native i Typedtree.{structure; coercion; _} =
+type macros_object = {
+  prefix : string;
+  mutable written : string option;
+}
+
+let with_macros_object info f =
+  let mo =
+    { prefix = Unit_info.prefix info.target ^ "$macros"; written = None }
+  in
+  Misc.try_finally
+    ~exceptionally:(fun () -> Option.iter remove_file mo.written)
+    (fun () ->
+       let result = f mo in
+       Option.iter (fun file -> Sys.rename file (mo.prefix ^ ".cmo"))
+         mo.written;
+       result)
+
+let compile_time_code ~native ~run_time ~write i
+      Typedtree.{structure; coercion; _} =
   let source_file = Unit_info.human_source_file i.target in
-  let loc = Location.in_file source_file in
-  let prefix = Unit_info.prefix i.target in
-  let prog, run_time =
+  let obj, static =
     Profile.(record transl)
       (fun () ->
-         Translmod.transl_static_program ~native
+         Translmod.transl_compile_time_code ~native ~run_time
            (Unit_info.modname i.target) (structure, coercion) ~source_file)
       ()
   in
-  let lambda =
-    prog.Lambda.code
-    |> print_if i.ppf_dump Clflags.dump_rawstatic Printlambda.lambda
+  let static =
+    Option.map
+      (fun ((prog : Lambda.program), term) ->
+         let code =
+           prog.code
+           |> print_if i.ppf_dump Clflags.dump_rawstatic Printlambda.lambda
+           |> simplify_compile_time
+           |> print_if i.ppf_dump Clflags.dump_static Printlambda.lambda
+         in
+         { prog with code }, term)
+      static
+  in
+  let dump_object flag lam =
+    if write then ignore (print_if i.ppf_dump flag Printlambda.lambda lam);
+    lam
+  in
+  let code =
+    obj.Lambda.code
+    |> dump_object Clflags.dump_rawmacros_object
     |> simplify_compile_time
-    |> print_if i.ppf_dump Clflags.dump_static Printlambda.lambda
+    |> dump_object Clflags.dump_macros_object
   in
-  let holes =
-    Profile.(record ~accumulate:true generate)
-      (fun () ->
-         with_run_directory prefix @@ fun static_prefix ->
-         Emit_cmo.to_cmo ~source_file ~prefix:static_prefix
-           ~required_globals:prog.Lambda.required_globals lambda;
-         let objs = static_objfiles ~static_prefix in
-         run_static_program ~loc ~static_prefix ~kept:(prefix ^ "$static")
-           objs)
-      ()
-  in
-  ignore
-    (print_if i.ppf_dump Clflags.dump_holes
-       (fun ppf lam -> Printlambda.lambda ppf (Translquote.number_holes lam))
-       run_time.Lambda.code);
-  { run_time with
-    Lambda.code = Translquote.fill_holes run_time.Lambda.code holes }
+  { obj with code }, static
 
-let implementation ~native i typed ~fallback ~finish =
-  if Env.get_unit_has_top_level_splice ()
-  then finish (build_static_program ~native i typed)
-  else fallback ()
+let emit_macros_object mo i (prog : Lambda.program) =
+  let file = mo.prefix ^ ".cmo" in
+  let temp, oc =
+    Filename.open_temp_file ~mode:[Open_binary] ~perms:0o666
+      ~temp_dir:(Filename.dirname file) (Filename.basename file) ".tmp"
+  in
+  mo.written <- Some temp;
+  Misc.try_finally ~always:(fun () -> close_out oc)
+    (fun () ->
+       Emit_cmo.to_channel oc
+         ~source_file:(Unit_info.human_source_file i.target)
+         ~prefix:mo.prefix ~required_globals:prog.required_globals
+         prog.code)
+
+let run_compile_time_code i (static : Lambda.program) =
+  let source_file = Unit_info.human_source_file i.target in
+  let loc = Location.in_file source_file in
+  let prefix = Unit_info.prefix i.target in
+  Profile.(record ~accumulate:true generate)
+    (fun () ->
+       with_run_directory prefix @@ fun static_prefix ->
+       Emit_cmo.to_cmo ~source_file ~prefix:static_prefix
+         ~required_globals:static.required_globals static.code;
+       let objs = static_objfiles ~static_prefix in
+       run_static_program ~loc ~static_prefix ~kept:(prefix ^ "$static")
+         objs)
+    ()
+
+let implementation ~native macros_object i typed ~fallback ~finish =
+  let has_object =
+    Translmod.has_compile_time_part typed.Typedtree.structure
+    || Mtype.has_macro_components ~expand_aliases:false
+         typed.Typedtree.structure.str_final_env
+         (Types.Mty_signature typed.Typedtree.signature)
+  in
+  if Env.get_unit_has_top_level_splice () then begin
+    match
+      compile_time_code ~native ~run_time:true ~write:has_object i typed
+    with
+    | _, None -> assert false
+    | obj, Some (static, run_time) ->
+        if has_object then emit_macros_object macros_object i obj;
+        let holes = run_compile_time_code i static in
+        ignore
+          (print_if i.ppf_dump Clflags.dump_holes
+             (fun ppf lam ->
+                Printlambda.lambda ppf (Translquote.number_holes lam))
+             run_time.Lambda.code);
+        finish
+          { run_time with
+            Lambda.code = Translquote.fill_holes run_time.Lambda.code holes }
+  end else begin
+    if has_object then begin
+      let obj, _ =
+        compile_time_code ~native ~run_time:false ~write:has_object i typed
+      in
+      emit_macros_object macros_object i obj
+    end;
+    fallback ()
+  end
 
 let signal_name = function
   | 1 -> Some "SIGHUP"   | 2 -> Some "SIGINT"   | 3 -> Some "SIGQUIT"

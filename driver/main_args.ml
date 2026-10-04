@@ -703,6 +703,14 @@ let mk_drawstatic f =
   "-drawstatic", Arg.Unit f,
   " Print the static program before it is simplified"
 
+let mk_dmacros_object f =
+  "-dmacros-object", Arg.Unit f,
+  " Print the code of the compile-time object of a unit"
+
+let mk_drawmacros_object f =
+  "-drawmacros-object", Arg.Unit f,
+  " Print the code of the compile-time object before it is simplified"
+
 let mk_dholes f =
   "-dholes", Arg.Unit f,
   " Print the run-time term of a unit with its numbered holes"
@@ -951,6 +959,8 @@ module type Compiler_options = sig
   val _match_context_rows : int -> unit
   val _dstatic : unit -> unit
   val _drawstatic : unit -> unit
+  val _dmacros_object : unit -> unit
+  val _drawmacros_object : unit -> unit
   val _dholes : unit -> unit
   val _dtimings : unit -> unit
   val _dprofile : unit -> unit
@@ -1224,6 +1234,8 @@ struct
     mk_dlambda F._dlambda;
     mk_dstatic F._dstatic;
     mk_drawstatic F._drawstatic;
+    mk_dmacros_object F._dmacros_object;
+    mk_drawmacros_object F._drawmacros_object;
     mk_dholes F._dholes;
     mk_dinstr F._dinstr;
     mk_dcamlprimc F._dcamlprimc;
@@ -1454,6 +1466,8 @@ struct
     mk_dlambda F._dlambda;
     mk_dstatic F._dstatic;
     mk_drawstatic F._drawstatic;
+    mk_dmacros_object F._dmacros_object;
+    mk_drawmacros_object F._drawmacros_object;
     mk_dholes F._dholes;
     mk_drawclambda F._drawclambda;
     mk_dclambda F._dclambda;
@@ -1887,6 +1901,8 @@ module Default = struct
     let _dprofile () = profile_columns := Profile.all_columns
     let _dstatic = set dump_static
     let _drawstatic = set dump_rawstatic
+    let _dmacros_object = set dump_macros_object
+    let _drawmacros_object = set dump_rawmacros_object
     let _dholes = set dump_holes
     let _dtimings () = profile_columns := [`Time]
     let _dump_into_file = set dump_into_file

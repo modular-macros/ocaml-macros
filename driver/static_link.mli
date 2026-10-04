@@ -13,12 +13,14 @@
 (*                                                                        *)
 (**************************************************************************)
 
-val build_static_program :
-  native:bool -> Compile_common.info -> Typedtree.implementation ->
-  Lambda.program
+type macros_object
+
+val with_macros_object :
+  Compile_common.info -> (macros_object -> 'a) -> 'a
 
 val implementation :
   native:bool ->
+  macros_object ->
   Compile_common.info ->
   Typedtree.implementation ->
   fallback:(unit -> unit) ->

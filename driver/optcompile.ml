@@ -108,10 +108,10 @@ let emit i =
   Asmgen.compile_implementation_linear i.target
 
 let implementation ~backend ~start_from ~source_file ~output_prefix =
-  let backend info typed =
+  let backend macros_object info typed =
     Compilenv.reset ?packname:!Clflags.for_package
       (Unit_info.modname info.target);
-    Static_link.implementation ~native:true info typed
+    Static_link.implementation ~native:true macros_object info typed
       ~fallback:(fun () ->
         if Config.flambda
         then flambda info backend typed
@@ -128,7 +128,9 @@ let implementation ~backend ~start_from ~source_file ~output_prefix =
   let unit_info = Unit_info.make ~source_file Impl output_prefix in
   with_info ~dump_ext:"cmx" unit_info @@ fun info ->
   match (start_from:Clflags.Compiler_pass.t) with
-  | Parsing -> Compile_common.implementation info ~backend
+  | Parsing ->
+      Static_link.with_macros_object info @@ fun macros_object ->
+      Compile_common.implementation info ~backend:(backend macros_object)
   | Emit -> emit info
   | _ -> Misc.fatal_errorf "Cannot start from %s"
            (Clflags.Compiler_pass.to_string start_from)
