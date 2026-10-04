@@ -1,0 +1,4 @@
+File "code_between_splices_in_functor.ml", line 23, characters 12-25:
+23 |   let b = $(Option.get !r)
+                 ^^^^^^^^^^^^^
+Error: The code built by this splice has a variable escaping a quotation's scope: gen.

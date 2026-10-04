@@ -57,7 +57,10 @@ let compile_time_coercion ~ctx env mty cc =
   if not (in_compile_world ctx) then cc
   else match cc with
   | Tcoerce_none -> Tcoerce_none
-  | _ -> Includemod.compile_time_record_coercion env mty cc
+  | _ ->
+      if Mtype.has_macro_components env mty
+      then Includemod.compile_time_record_coercion env mty cc
+      else Tcoerce_none
 
 let unit_compile_time_coercion ~ctx str cc =
   compile_time_coercion ~ctx str.str_final_env (Mty_signature str.str_type) cc
@@ -109,7 +112,15 @@ and block_of_aliases ~ctx loc env mty =
       Lprim (Pmakeblock (0, Immutable, None),
              List.map member (List.filter Includemod.is_runtime_component sg),
              loc)
-  | Mty_functor _ | Mty_ident _ | Mty_alias _ -> lambda_unit
+  | Mty_functor (param, body) ->
+      let env =
+        match param with
+        | Unit | Named (None, _) -> env
+        | Named (Some id, arg) ->
+            Env.add_module ~noalias:true id Mp_present arg env
+      in
+      block_of_aliases ~ctx loc env body
+  | Mty_ident _ | Mty_alias _ -> lambda_unit
 
 let cons_opt x_opt xs =
   match x_opt with
@@ -163,10 +174,15 @@ let rec apply_coercion ~ctx loc strict restr arg =
                 loc)
         in
         wrap_id_pos_list ~ctx loc id_pos_list get_field lam)
-  | Tcoerce_functor(_, cc_arg, cc_res) ->
-      let param = Ident.create_local "funarg" in
-      let carg = apply_coercion ~ctx loc Alias cc_arg (Lvar param) in
-      apply_coercion_result ~ctx loc strict arg [param, Pgenval] [carg] cc_res
+  | Tcoerce_functor(face, cc_arg, cc_res) ->
+      (match face with
+       | Fcf_mixed when in_compile_world ctx ->
+           apply_coercion ~ctx loc strict cc_res arg
+       | _ ->
+           let param = Ident.create_local "funarg" in
+           let carg = apply_coercion ~ctx loc Alias cc_arg (Lvar param) in
+           apply_coercion_result ~ctx loc strict arg [param, Pgenval] [carg]
+             cc_res)
   | Tcoerce_primitive { pc_loc = _; pc_desc; pc_env; pc_type; } ->
       Translprim.transl_primitive loc pc_desc pc_env pc_type None
   | Tcoerce_alias (env, path, cc) ->
@@ -637,6 +653,28 @@ let transl_macro_group_functions ~ctx ~scopes rec_flag pat_expr_list =
     (id, add_macro_env_param me_param (Translquote.remove_events fn)))
     pat_expr_list
 
+let is_mixed_module_type env mty = Mtype.has_macro_components env mty
+
+let binds_at_compile_time ?expand_aliases (me : Typedtree.module_expr) =
+  Mtype.has_macro_components ?expand_aliases me.mod_env me.mod_type
+  || Typemod.has_compile_time_bindings ?expand_aliases me
+
+let functor_result_coercion = function
+  | Tcoerce_functor (_, _, cc_res) -> cc_res
+  | cc -> cc
+
+let rec is_plain_functor me =
+  match me.Typedtree.mod_desc with
+  | Tmod_functor _ -> true
+  | Tmod_constraint (m, _, _, _) -> is_plain_functor m
+  | _ -> false
+
+let rec is_plain_application me =
+  match me.Typedtree.mod_desc with
+  | Tmod_apply _ | Tmod_apply_unit _ -> true
+  | Tmod_constraint (m, _, _, _) -> is_plain_application m
+  | _ -> false
+
 let rebind_fields ~scopes ~loc ~block ids fields next =
   let rec go pos fields = function
     | [] -> next fields
@@ -647,10 +685,6 @@ let rebind_fields ~scopes ~loc ~block ids fields next =
               go (pos + 1) (id :: fields) ids)
   in
   go 0 fields ids
-let binds_at_compile_time ?expand_aliases (me : Typedtree.module_expr) =
-  Mtype.has_macro_components ?expand_aliases me.mod_env me.mod_type
-  || Typemod.has_compile_time_bindings ?expand_aliases me
-
 let item_binds_at_compile_time ?expand_aliases (item : Typedtree.structure_item)
   =
   let binds me = binds_at_compile_time ?expand_aliases me in
@@ -780,12 +814,6 @@ let rec compile_functor ~ctx ~scopes mexp coercion root_path loc =
 (* Compile a module expression *)
 
 and transl_module ~ctx ~scopes cc rootpath mexp =
-  begin match mexp.mod_desc with
-  | (Tmod_functor _ | Tmod_apply _ | Tmod_apply_unit _)
-    when in_compile_world ctx ->
-      Misc.fatal_error "mixed functors: not implemented"
-  | _ -> ()
-  end;
   let loc = of_location ~scopes mexp.mod_loc in
   match mexp.mod_desc with
   | Tmod_ident (path,_) ->
@@ -793,6 +821,9 @@ and transl_module ~ctx ~scopes cc rootpath mexp =
         (transl_module_path ~ctx loc mexp.mod_env path)
   | Tmod_structure str ->
       transl_struct ~ctx ~scopes loc [] cc rootpath str
+  | (Tmod_functor _ | Tmod_apply _ | Tmod_apply_unit _)
+    when in_compile_world ctx && binds_at_compile_time mexp ->
+      transl_module_hoisted ~ctx ~scopes cc rootpath mexp Fun.id
   | Tmod_functor _ ->
       oo_wrap mexp.mod_env true (fun () ->
         compile_functor ~ctx ~scopes mexp cc rootpath loc) ()
@@ -901,13 +932,36 @@ and transl_module_hoisted ~ctx ~scopes cc rootpath me k =
   match me.mod_desc with
   | Tmod_structure str ->
       transl_struct ~cont:k ~ctx ~scopes Loc_unknown [] cc rootpath str
+  | Tmod_functor (_, fbody)
+    when in_compile_world ctx && binds_at_compile_time me ->
+      transl_module_hoisted ~ctx ~scopes (functor_result_coercion cc)
+        rootpath fbody k
   | Tmod_constraint (me', _, _, ccarg) ->
       let cc =
         compile_time_coercion ~ctx me'.mod_env me'.mod_type
           (compose_coercions cc ccarg)
       in
       transl_module_hoisted ~ctx ~scopes cc rootpath me' k
+  | Tmod_apply (funct, arg, _) when in_compile_world ctx ->
+      compile_time_operand ~ctx ~scopes funct (fun funct_value ->
+        compile_time_operand ~ctx ~scopes arg (fun _ ->
+          k (compile_time_application ~ctx cc me funct funct_value)))
+  | Tmod_apply_unit funct when in_compile_world ctx ->
+      compile_time_operand ~ctx ~scopes funct (fun funct_value ->
+        k (compile_time_application ~ctx cc me funct funct_value))
   | _ -> k (transl_module ~ctx ~scopes cc rootpath me)
+
+and compile_time_operand ~ctx ~scopes me k =
+  if binds_at_compile_time me
+  then transl_module_hoisted ~ctx ~scopes Tcoerce_none None me k
+  else k (Lconst const_unit)
+
+and compile_time_application ~ctx cc me funct funct_value =
+  if is_mixed_module_type funct.mod_env funct.mod_type
+  then
+    apply_coercion ~ctx (of_location ~scopes:empty_scopes me.mod_loc) Strict
+      cc funct_value
+  else Lconst const_unit
 
 and transl_struct_item ~ctx ~scopes fields rootpath item next =
   if in_compile_world ctx && not (item_binds_at_compile_time item) then
@@ -982,7 +1036,11 @@ and transl_struct_item ~ctx ~scopes fields rootpath item next =
       let body = next (id::fields) in
       Llet(Strict, Pgenval, id, lam, body)
   | Tstr_module ({mb_presence=Mp_present} as mb)
-    when in_compile_world ctx && is_literal_structure mb.mb_expr ->
+    when in_compile_world ctx
+         && (is_literal_structure mb.mb_expr
+             || ((is_plain_functor mb.mb_expr
+                  || is_plain_application mb.mb_expr)
+                 && binds_at_compile_time mb.mb_expr)) ->
       let id = mb.mb_id in
       let subscopes = match id with
         | None -> scopes
