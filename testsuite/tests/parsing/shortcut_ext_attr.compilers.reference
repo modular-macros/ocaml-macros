@@ -1,6 +1,6 @@
 [
   structure_item (shortcut_ext_attr.ml[9,170+0]..[30,721+31])
-    Pstr_value Nonrec
+    Pstr_value Nonrec Value
     [
       <def>
         pattern (shortcut_ext_attr.ml[9,170+4]..[9,170+6])
@@ -580,7 +580,7 @@
     Pstr_extension "foo"
     [
       structure_item (shortcut_ext_attr.ml[76,1578+0]..[77,1598+15])
-        Pstr_value Nonrec
+        Pstr_value Nonrec Value
         [
           <def>
               attribute "foo"
@@ -805,7 +805,7 @@
             [
               signature_item (shortcut_ext_attr.ml[98,1965+2]..[98,1965+21]) ghost
                 Psig_value
-                value_description "x" (shortcut_ext_attr.ml[98,1965+16]..[98,1965+17]) (shortcut_ext_attr.ml[98,1965+2]..[98,1965+21])
+                value_description "x" (shortcut_ext_attr.ml[98,1965+16]..[98,1965+17]) Value (shortcut_ext_attr.ml[98,1965+2]..[98,1965+21])
                   attribute "foo"
                     []
                   core_type (shortcut_ext_attr.ml[98,1965+20]..[98,1965+21])

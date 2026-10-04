@@ -1,6 +1,6 @@
 [
   structure_item (quotations_parsetree.ml[10,175+0]..[10,175+36])
-    Pstr_value Nonrec
+    Pstr_value Nonrec Value
     [
       <def>
         pattern (quotations_parsetree.ml[10,175+4]..[10,175+5])

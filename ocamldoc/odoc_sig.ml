@@ -649,6 +649,7 @@ module Analyser =
               val_info = comment_opt ;
               val_type = subst_typ ;
               val_recursive = false ;
+              val_macro = Asttypes.Value ;
               val_parameters = Odoc_value.dummy_parameter_list subst_typ ;
               val_code = None ;
               val_loc = { loc_impl = None ; loc_inter = Some loc };
@@ -710,6 +711,7 @@ module Analyser =
                   val_info = comment_opt ;
                   val_type = subst_typ;
                   val_recursive = false ;
+                  val_macro = Asttypes.Value ;
                   val_parameters = [] ;
                   val_code = None ;
                   val_loc = { loc_impl = None ; loc_inter = Some loc} ;
@@ -850,7 +852,7 @@ module Analyser =
       f [] env last_pos sig_item_list
 
     and analyse_signature_value_or_primitive env table current_module_name
-        sig_item_loc pos_end_ele pos_limit comment_opt ~name_pre ~attrs =
+        sig_item_loc pos_end_ele pos_limit comment_opt ~name_pre ~macro ~attrs =
           let type_expr =
             try Signature_search.search_value table name_pre.txt
             with Not_found ->
@@ -867,6 +869,7 @@ module Analyser =
               val_info = comment_opt ;
               val_type = subst_typ ;
               val_recursive = false ;
+              val_macro = macro ;
               val_parameters = Odoc_value.dummy_parameter_list subst_typ ;
               val_code = None ;
               val_loc = { loc_impl = None ; loc_inter = Some sig_item_loc } ;
@@ -883,10 +886,14 @@ module Analyser =
     and analyse_signature_item_desc env _signat table current_module_name
         sig_item_loc pos_start_ele pos_end_ele pos_limit comment_opt sig_item_desc =
         match sig_item_desc with
-          Parsetree.Psig_value {Parsetree.pval_name=name_pre; pval_attributes=attrs}
+          Parsetree.Psig_value
+            {Parsetree.pval_name=name_pre; pval_macro=macro; pval_attributes=attrs} ->
+          analyse_signature_value_or_primitive env table current_module_name
+            sig_item_loc pos_end_ele pos_limit comment_opt ~name_pre ~macro ~attrs
         | Parsetree.Psig_primitive {Parsetree.pprim_name=name_pre; pprim_attributes=attrs} ->
           analyse_signature_value_or_primitive env table current_module_name
-            sig_item_loc pos_end_ele pos_limit comment_opt ~name_pre ~attrs
+            sig_item_loc pos_end_ele pos_limit comment_opt ~name_pre
+            ~macro:Asttypes.Value ~attrs
 
         | Parsetree.Psig_typext tyext ->
           let new_env, types_ext_list, last_ext =

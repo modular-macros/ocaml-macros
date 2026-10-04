@@ -425,7 +425,8 @@ module M = struct
     | Pstr_eval (x, attrs) ->
         let attrs = sub.attributes sub attrs in
         eval ~loc ~attrs (sub.expr sub x)
-    | Pstr_value (r, vbs) -> value ~loc r (List.map (sub.value_binding sub) vbs)
+    | Pstr_value (r, macro, vbs) ->
+        value ~loc ~macro r (List.map (sub.value_binding sub) vbs)
     | Pstr_val vd -> val_ ~loc (sub.value_description sub vd)
     | Pstr_primitive pd -> primitive ~loc (sub.primitive_description sub pd)
     | Pstr_type (rf, l) -> type_ ~loc rf (List.map (sub.type_declaration sub) l)
@@ -714,8 +715,10 @@ let default_mapper =
     extension_constructor = T.map_extension_constructor;
     package_type = T.map_package_type;
     value_description =
-      (fun this {pval_name; pval_type; pval_loc; pval_attributes} ->
+      (fun this {pval_name; pval_type; pval_loc;
+                 pval_macro; pval_attributes} ->
         Val.mk
+          ~macro:pval_macro
           (map_loc map_string this pval_name)
           (this.typ this pval_type)
           ~attrs:(this.attributes this pval_attributes)

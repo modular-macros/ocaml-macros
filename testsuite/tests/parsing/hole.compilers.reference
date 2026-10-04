@@ -1,6 +1,6 @@
 [
   structure_item 
-    Pstr_value Nonrec
+    Pstr_value Nonrec Value
     [
       <def>
         pattern 
@@ -184,7 +184,7 @@
     module_expr 
       Pmod_hole
   structure_item 
-    Pstr_value Nonrec
+    Pstr_value Nonrec Value
     [
       <def>
         pattern 
@@ -198,7 +198,7 @@
               []
     ]
   structure_item 
-    Pstr_value Nonrec
+    Pstr_value Nonrec Value
     [
       <def>
         pattern 

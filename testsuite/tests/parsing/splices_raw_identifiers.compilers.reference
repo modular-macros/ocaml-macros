@@ -1,6 +1,6 @@
 [
   structure_item (splices_raw_identifiers.ml[11,225+0]..[11,225+39])
-    Pstr_value Nonrec
+    Pstr_value Nonrec Value
     [
       <def>
         pattern (splices_raw_identifiers.ml[11,225+4]..[11,225+5])

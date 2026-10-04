@@ -538,11 +538,11 @@ and type_constraint =
 and value_description =
     {
      pval_name: string loc;
+     pval_macro: macro_flag;
      pval_type: core_type;
      pval_attributes: attributes;  (** [... [\@\@id1] [\@\@id2]] *)
      pval_loc: Location.t;
     }
-(** Values of type {!value_description} represent [val x: T]. *)
 
 (** {2 Primitive descriptions} *)
 
@@ -949,7 +949,6 @@ and signature_item =
 
 and signature_item_desc =
   | Psig_value of value_description
-      (** [val x: T] *)
   | Psig_primitive of primitive_description
       (** - [external x: T = "s1" ... "sn" ]
           - [external x = y]
@@ -1101,13 +1100,7 @@ and structure_item =
 
 and structure_item_desc =
   | Pstr_eval of expression * attributes  (** [E] *)
-  | Pstr_value of rec_flag * value_binding list
-      (** [Pstr_value(rec, [(P1, E1 ; ... ; (Pn, En))])] represents:
-            - [let P1 = E1 and ... and Pn = EN]
-                when [rec] is {{!Asttypes.rec_flag.Nonrecursive}[Nonrecursive]},
-            - [let rec P1 = E1 and ... and Pn = EN ]
-                when [rec] is {{!Asttypes.rec_flag.Recursive}[Recursive]}.
-        *)
+  | Pstr_value of rec_flag * macro_flag * value_binding list
   | Pstr_val of value_description
       (** [val x: T] *)
   | Pstr_primitive of primitive_description
