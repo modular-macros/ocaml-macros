@@ -3000,6 +3000,8 @@ and type_str_item ~names ~toplevel ~funct_body anchor env shape_map
         items,
         shape_map,
         newenv
+    | Pstr_value (_, Macro, _) ->
+        Misc.fatal_error "generators: not implemented"
     | Pstr_value (rec_flag, Static, sdefs) ->
         let original_level = Env.get_env_level env in
         let static_level_env = Env.with_level_down env in

@@ -46,7 +46,7 @@ type override_flag = Override | Fresh
 
 type closed_flag = Closed | Open
 
-type macro_flag = Value | Static
+type macro_flag = Macro | Value | Static
 
 type label = string
 

@@ -1821,6 +1821,8 @@ let transl_value_decl env loc valdecl =
   let cty = Typetexp.transl_type_scheme env valdecl.pval_type in
   let ty = cty.ctyp_type in
   let v =
+    if valdecl.pval_macro = Asttypes.Macro
+    then Misc.fatal_error "generators: not implemented";
     { val_type = ty; val_kind = Val_reg; Types.val_loc = loc;
       val_staging_level = 0;
       val_macro = valdecl.pval_macro;
