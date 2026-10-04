@@ -139,6 +139,8 @@ type error =
   | Cannot_alias of Path.t
   | Val_in_structure
   | Unexpected_hole
+  | Macro_is_not_function
+  | Macro_binds_not_one_name
   | Macro_in_functor_argument
   | Macro_in_package
   | Macro_in_abstract_modtype

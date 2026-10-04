@@ -105,6 +105,7 @@ type existential_restriction =
   | In_self_pattern (** or in self pattern *)
 
 val type_binding:
+        ?macro:macro_flag ->
         Env.t -> rec_flag ->
           Parsetree.value_binding list ->
           Typedtree.value_binding list * Env.t
@@ -258,6 +259,7 @@ type error =
   | Splice_outside_quotation of int
   | Quotation_in_quotation
   | Splice_in_splice
+  | Generator_in_static_binding of Path.t
 
 module Error : sig
   type exn += private In_context of Location.t * Env.t * error

@@ -217,6 +217,7 @@ type error =
   | Splice_outside_quotation of int
   | Quotation_in_quotation
   | Splice_in_splice
+  | Generator_in_static_binding of Path.t
 
 
 let not_principal fmt =
@@ -2593,24 +2594,25 @@ and type_pat_aux
 let iter_pattern_variables_type f : pattern_variable list -> unit =
   List.iter (fun {pv_type; _} -> f pv_type)
 
-let add_pattern_variables ?check ?check_as env pv =
+let add_pattern_variables ?check ?check_as ?(macro = Asttypes.Value) env pv =
   List.fold_right
     (fun {pv_id; pv_type; pv_loc; pv_kind; pv_attributes; pv_uid} env ->
        let check = if pv_kind=As_var then check_as else check in
        Env.add_value ?check pv_id
          {val_type = pv_type; val_kind = Val_reg; Types.val_loc = pv_loc;
           val_staging_level = Env.get_env_level env;
-          val_macro = Asttypes.Value;
+          val_macro = macro;
           val_attributes = pv_attributes;
           val_uid = pv_uid;
-         } env
+         }
+         env
     )
     pv env
 
 (** [add_let_pattern_vars] adds the pattern variables [pvs] to [env] for
     a let bindings. Additionally binds any type vars used in the patterns. *)
-let add_let_pattern_vars env ~pvs ~bind_type_vars_delayed =
-  let new_env = add_pattern_variables env pvs in
+let add_let_pattern_vars ?macro env ~pvs ~bind_type_vars_delayed =
+  let new_env = add_pattern_variables ?macro env pvs in
   List.iter (fun f -> f ()) bind_type_vars_delayed;
   new_env
 
@@ -4472,7 +4474,7 @@ let check_env_mode loc accepted err env =
   if not (List.mem (Env.get_env_mode env) accepted) then
     Error.log_and_raise loc env err
 
-let check_value_staging_level loc lid _path (value : Types.value_description)
+let check_value_staging_level loc lid path (value : Types.value_description)
     env =
   match value.val_kind with
   | Val_prim _ ->
@@ -4480,6 +4482,8 @@ let check_value_staging_level loc lid _path (value : Types.value_description)
   | _ ->
       let bound = Types.val_serving_level value in
       let used = Env.get_env_level env in
+      if value.val_macro = Asttypes.Macro && Env.in_static_init env then
+        Error.log_and_raise loc env (Generator_in_static_binding path);
       if bound <> used then
         Env.lookup_error loc env
           (Level_mismatch
@@ -7809,6 +7813,7 @@ and value_bindings_of_pat_exp_lists pat_list exp_list ~spat_sexp_list =
 and type_let_rec
     ?check
     ?check_strict
+    ?macro
     ?(reset_tyvarenv = false)
     env
     spat_sexp_list
@@ -7862,7 +7867,7 @@ and type_let_rec
           end
         in
         let new_env =
-          add_let_pattern_vars new_env ~pvs ~bind_type_vars_delayed
+          add_let_pattern_vars ?macro new_env ~pvs ~bind_type_vars_delayed
         in
         let pat_list, exp_list =
           type_let_exps
@@ -7887,6 +7892,7 @@ and type_let_rec
 and type_let_nonrec
     ?check
     ?check_strict
+    ?macro
     ?(reset_tyvarenv = false)
     ~existential_context
     ~allow_modules
@@ -7952,7 +7958,7 @@ and type_let_nonrec
            [add_module_variables] here.
         *)
         let new_env =
-          add_let_pattern_vars new_env ~pvs ~bind_type_vars_delayed
+          add_let_pattern_vars ?macro new_env ~pvs ~bind_type_vars_delayed
         in
         let pat_list, exp_list =
           type_let_exps
@@ -8309,16 +8315,23 @@ let () = type_argument' := type_argument
 
 (* Typing of toplevel bindings *)
 
-let type_binding env rec_flag spat_sexp_list =
+let type_binding ?macro env rec_flag spat_sexp_list =
   let check s = Warnings.Unused_value_declaration s in
   let check_strict s = Warnings.Unused_value_declaration s in
   match rec_flag with
   | Recursive ->
-    type_let_rec ~check ~check_strict ~reset_tyvarenv:true env spat_sexp_list
+    type_let_rec
+      ~check
+      ~check_strict
+      ?macro
+      ~reset_tyvarenv:true
+      env
+      spat_sexp_list
   | Nonrecursive ->
     type_let_nonrec
       ~check
       ~check_strict
+      ?macro
       ~reset_tyvarenv:true
       ~existential_context:At_toplevel
       ~allow_modules:Modules_rejected
@@ -9124,6 +9137,14 @@ let report_error ~loc env =
         "A splice cannot appear directly inside another splice.\
        @ Splices nest only through a quotation:@ %a."
         Style.inline_code "$( ... << ... $( ... ) ... >> ... )"
+  | Generator_in_static_binding path ->
+      Location.errorf ~loc
+        "The generator %a cannot be used in a static binding ($let):\
+       @ the code a generator builds refers to run-time values through\
+       @ the environment its caller supplies, and a static binding runs\
+       @ with no run-time context to supply one.\
+       @ Call it from a splice, or from another generator, instead."
+        (Style.as_inline_code Printtyp.path) path
 
 let report_error ~loc env err =
   Printtyp.wrap_printing_env ~error:true env

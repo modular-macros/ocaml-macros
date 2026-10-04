@@ -83,6 +83,9 @@ val with_level_down: t -> t
 val get_env_mode : t -> staging_mode
 val with_mode: staging_mode -> t -> t
 
+val in_static_init : t -> bool
+val with_static_init : bool -> t -> t
+
 val describe_level : staging_level -> string
 
 val get_unit_has_top_level_splice : unit -> bool
