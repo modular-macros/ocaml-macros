@@ -54,18 +54,44 @@ type world =
   | Run_world
   | Compile_world
 
+type macro_env =
+  { me_param : Ident.t;
+    me_index : (Ident.t * int) list;
+    me_group : Ident.Set.t }
+
 type context =
   { world : world;
+    macro_env : macro_env option;
     splice_source : (context -> expression -> lambda_splice) option;
     closing : Ident.t Ident.Map.t;
     quoted_variables : Ident.Set.t ref option;
+    generator_environments : Ident.Set.t ref option;
  }
 
 let initial_context () =
   { world = Run_world;
+    macro_env = None;
     splice_source = None;
     closing = Ident.Map.empty;
-    quoted_variables = None }
+    quoted_variables = None;
+    generator_environments = None }
+
+let captured_index me h =
+  List.find_map
+    (fun (h', i) -> if Ident.same h h' then Some i else None)
+    me.me_index
+
+let rec project_captured me lam =
+  match lam with
+  | Lvar h ->
+      begin match captured_index me h with
+      | Some i ->
+          Lprim (Pfield (i, Pointer, Immutable),
+                 [lsplice (Lvar me.me_param)], Loc_unknown)
+      | None -> lam
+      end
+  | Lsplice _ -> lam
+  | _ -> Lambda.shallow_map (project_captured me) lam
 
 (* Forward declaration -- to be filled in by Translmod.transl_module *)
 let transl_module =
@@ -220,12 +246,35 @@ let rec iter_exn_names f pat =
       iter_exn_names f p
   | _ -> ()
 
-let transl_ident loc env ty path desc =
+let transl_ident ~ctx loc env ty path desc =
   match desc.val_kind with
   | Val_prim p ->
       Translprim.transl_primitive loc p env ty (Some path)
   | Val_anc _ ->
       raise(Error(to_location loc, Free_super_var))
+  | Val_reg | Val_self _ when desc.val_macro = Macro ->
+      let func = transl_value_path loc env path in
+      let env_arg =
+        match ctx.macro_env, (path : Path.t) with
+        | Some me, Pident id when Ident.Set.mem id me.me_group ->
+            Lvar me.me_param
+        | (Some _ | None), _ ->
+            let access = transl_value_env_path Loc_unknown env path in
+            Option.iter
+              (fun roots ->
+                 roots := Ident.Set.union !roots (free_variables access))
+              ctx.generator_environments;
+            let access =
+              match ctx.macro_env with
+              | Some me -> project_captured me access
+              | None -> access
+            in
+            Translquote.quote_access ctx.closing access
+      in
+      Lapply { ap_func = func; ap_args = [env_arg]; ap_loc = loc;
+               ap_tailcall = Default_tailcall;
+               ap_inlined = Default_inline;
+               ap_specialised = Default_specialise }
   | Val_reg | Val_self _ ->
       transl_value_path loc env path
   |  _ -> fatal_error "Translcore.transl_exp: bad Texp_ident"
@@ -257,7 +306,7 @@ and transl_exp1 ~ctx ~scopes ~in_new_scope e =
 and transl_exp0 ~in_new_scope ~ctx ~scopes e =
   match e.exp_desc with
   | Texp_ident(path, _, desc) ->
-      transl_ident (of_location ~scopes e.exp_loc)
+      transl_ident ~ctx (of_location ~scopes e.exp_loc)
         e.exp_env e.exp_type path desc
   | Texp_constant cst ->
       Lambda.lambda_of_const cst
@@ -622,6 +671,11 @@ and transl_exp0 ~in_new_scope ~ctx ~scopes e =
     let body =
       Misc.try_finally ~always:Env.leave_translation (fun () ->
         transl_exp ~ctx ~scopes e)
+    in
+    let body =
+      match ctx.macro_env with
+      | Some me -> project_captured me body
+      | None -> body
     in
     let body =
       List.fold_left (fun body ev -> Lsequence (Lvar ev, body)) body evidence
@@ -1380,7 +1434,7 @@ and transl_letop ~ctx ~scopes loc env let_ ands param case partial =
         let left_id = Ident.create_local "left" in
         let right_id = Ident.create_local "right" in
         let op =
-          transl_ident (of_location ~scopes and_.bop_op_name.loc) env
+          transl_ident ~ctx (of_location ~scopes and_.bop_op_name.loc) env
             and_.bop_op_type and_.bop_op_path and_.bop_op_val
         in
         let exp = transl_exp ~ctx ~scopes and_.bop_exp in
@@ -1398,7 +1452,7 @@ and transl_letop ~ctx ~scopes loc env let_ ands param case partial =
         bind Strict left_id prev_lam (loop lam rest)
   in
   let op =
-    transl_ident (of_location ~scopes let_.bop_op_name.loc) env
+    transl_ident ~ctx (of_location ~scopes let_.bop_op_name.loc) env
       let_.bop_op_type let_.bop_op_path let_.bop_op_val
   in
   let exp = loop (transl_exp ~ctx ~scopes let_.bop_exp) ands in
@@ -1426,13 +1480,21 @@ and transl_letop ~ctx ~scopes loc env let_ ands param case partial =
     ap_specialised = Default_specialise;
   }
 
-let quoted_variables ~ctx ~scopes e =
-  let vars = ref Ident.Set.empty in
+type captured =
+  { quoted : Ident.Set.t;
+    environments : Ident.Set.t }
+
+let captured_variables ~ctx ~scopes e =
+  let quoted = ref Ident.Set.empty in
+  let environments = ref Ident.Set.empty in
   let ctx =
-    { ctx with quoted_variables = Some vars; closing = Ident.Map.empty }
+    { ctx with quoted_variables = Some quoted;
+               generator_environments = Some environments;
+               closing = Ident.Map.empty; macro_env = None }
   in
   Warnings.without_warnings (fun () -> ignore (transl_exp ~ctx ~scopes e));
-  Ident.Set.filter (fun id -> not (Ident.global id)) !vars
+  let local = Ident.Set.filter (fun id -> not (Ident.global id)) in
+  { quoted = local !quoted; environments = local !environments }
 
 (* Wrapper for class compilation *)
 

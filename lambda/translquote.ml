@@ -354,6 +354,23 @@ let in_source_order lam build =
 
 let quote_expression lam = in_source_order lam quote_lambda
 
+let rec quote_access closing lam =
+  let tag = Obj.(tag (repr lam)) in
+  match lam with
+  | Lvar id | Lmutvar id ->
+      begin match Ident.Map.find_opt id closing with
+      | Some param -> pair (mkblock ~tag [Lvar param]) (free_var param)
+      | None -> pair (mkblock ~tag [const id]) (empty ())
+      end
+  | Lprim (p, es, loc) ->
+      bind_terms (quote_access closing) (fun _ c -> c) es @@ fun cs fvs ->
+      pair (mkblock ~tag [const p; cs; const loc]) fvs
+  | Lsplice sp -> splice_contents sp
+  | Lconst _ ->
+      pair (const lam) (empty ())
+  | _ ->
+      Misc.fatal_error "Translquote.quote_access: not a run-time access"
+
 let rec rename_quoted subst lam =
   let renamed id = Option.value (Ident.Map.find_opt id subst) ~default:id in
   match lam with

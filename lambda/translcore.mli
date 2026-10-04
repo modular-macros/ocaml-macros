@@ -25,11 +25,18 @@ type world =
   | Run_world
   | Compile_world
 
+type macro_env =
+  { me_param : Ident.t;
+    me_index : (Ident.t * int) list;
+    me_group : Ident.Set.t }
+
 type context =
   { world : world;
+    macro_env : macro_env option;
     splice_source : (context -> expression -> lambda_splice) option;
     closing : Ident.t Ident.Map.t;
-    quoted_variables : Ident.Set.t ref option }
+    quoted_variables : Ident.Set.t ref option;
+    generator_environments : Ident.Set.t ref option }
 
 val initial_context: unit -> context
 
@@ -45,7 +52,12 @@ val transl_apply: ctx:context -> scopes:scopes
 val transl_let: ctx:context -> scopes:scopes -> ?in_structure:bool -> rec_flag
                 -> value_binding list -> lambda -> lambda
 
-val quoted_variables: ctx:context -> scopes:scopes -> expression -> Ident.Set.t
+type captured =
+  { quoted : Ident.Set.t;
+    environments : Ident.Set.t
+ }
+
+val captured_variables: ctx:context -> scopes:scopes -> expression -> captured
 
 val transl_extension_constructor: scopes:scopes ->
   Env.t -> Path.t option ->

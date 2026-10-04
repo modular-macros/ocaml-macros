@@ -139,6 +139,7 @@ val find_hash_type: Path.t -> t -> type_declaration
 (* Find the "#t" type given the path for "t" *)
 
 val find_value_address: Path.t -> t -> address
+val find_value_env_address: Path.t -> t -> address
 val find_module_address: Path.t -> t -> address
 val find_module_macros_address: Path.t -> t -> address
 val find_class_address: Path.t -> t -> address

@@ -1,0 +1,4 @@
+File "hidden_bindings_of_unit.ml", line 21, characters 24-61:
+21 | let hidden = $(Expr.int Hidden_bindings_lib.Inner.also_secret)
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Error: Unbound value Hidden_bindings_lib.Inner.also_secret
