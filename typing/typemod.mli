@@ -34,6 +34,9 @@ val type_structure:
   Env.t -> Parsetree.structure ->
   Typedtree.structure * Types.signature * Signature_names.t * Shape.t *
   Env.t
+val has_compile_time_bindings:
+  ?expand_aliases:bool -> Typedtree.module_expr -> bool
+
 val type_toplevel_phrase:
   Env.t -> Parsetree.structure ->
   Typedtree.structure * Types.signature * Signature_names.t * Shape.t *
@@ -136,6 +139,10 @@ type error =
   | Cannot_alias of Path.t
   | Val_in_structure
   | Unexpected_hole
+  | Macro_in_functor_argument
+  | Macro_in_package
+  | Macro_in_abstract_modtype
+  | Macro_in_local_module
   | Compile_time_code_in_recursive_module
 
 exception Error_forward of Location.error

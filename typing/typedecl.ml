@@ -1820,11 +1820,10 @@ let check_unboxable env loc ty =
 let transl_value_decl env loc valdecl =
   let cty = Typetexp.transl_type_scheme env valdecl.pval_type in
   let ty = cty.ctyp_type in
-  if valdecl.pval_macro = Asttypes.Static then
-    Misc.fatal_error "static bindings: not implemented";
   let v =
     { val_type = ty; val_kind = Val_reg; Types.val_loc = loc;
       val_staging_level = 0;
+      val_macro = valdecl.pval_macro;
       val_attributes = valdecl.pval_attributes;
       val_uid = Uid.mk ~current_unit:(Env.get_current_unit ());
     }
@@ -1883,6 +1882,7 @@ let transl_prim_desc env loc primdesc =
       check_unboxable env loc ty;
       { val_type = ty; val_kind = Val_prim prim; Types.val_loc = loc;
         val_staging_level = 0;
+        val_macro = Asttypes.Value;
         val_attributes = primdesc.pprim_attributes;
         val_uid = Uid.mk ~current_unit:(Env.get_current_unit ());
       }
@@ -1923,7 +1923,8 @@ let transl_prim_desc env loc primdesc =
                Error.log_and_raise cty.ctyp_loc
                  (Primitive_type_mismatch (env, err))
        in
-       let v = { v with val_staging_level = 0 } in
+       let v =
+         { v with val_staging_level = 0; val_macro = Asttypes.Value } in
        let (id, newenv) =
          Env.enter_value primdesc.pprim_name.txt v env
            ~check:(fun s -> Warnings.Unused_value_declaration s)

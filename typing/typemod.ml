@@ -82,6 +82,10 @@ type error =
   | Cannot_alias of Path.t
   | Val_in_structure
   | Unexpected_hole
+  | Macro_in_functor_argument
+  | Macro_in_package
+  | Macro_in_abstract_modtype
+  | Macro_in_local_module
   | Compile_time_code_in_recursive_module
 
 exception Error_forward of Location.error
@@ -235,18 +239,72 @@ let type_module_type_of_fwd :
       Typedtree.module_expr * Types.module_type) ref
   = ref (fun _env _m -> assert false)
 
+let has_compile_time_bindings ?expand_aliases (me : Typedtree.module_expr) =
+  let exception Found in
+  let holds (m : Typedtree.module_expr) =
+    (match m.mod_type with Mty_alias _ -> false | _ -> true)
+    && Mtype.has_macro_components ?expand_aliases m.mod_env m.mod_type
+  in
+  let structure_item iter (item : Typedtree.structure_item) =
+    begin match item.str_desc with
+    | Tstr_value (_, Static, _) -> raise Found
+    | Tstr_module { mb_presence = Mp_present; mb_expr = m; _ }
+    | Tstr_include { incl_mod = m; _ }
+    | Tstr_open { open_expr = m; _ }
+      when holds m ->
+        raise Found
+    | Tstr_recmodule mbs when List.exists (fun mb -> holds mb.mb_expr) mbs ->
+        raise Found
+    | _ -> ()
+    end;
+    Tast_iterator.default_iterator.structure_item iter item
+  in
+  let iter = { Tast_iterator.default_iterator with structure_item } in
+  match iter.module_expr iter me with
+  | () -> false
+  | exception Found -> true
+
 let check_no_compile_time_code_in_recursive_module env
     (me : Typedtree.module_expr) =
   let found loc =
     Error.log_and_raise loc env Compile_time_code_in_recursive_module
+  in
+  let holds (m : Typedtree.module_expr) =
+    (match m.mod_type with Mty_alias _ -> false | _ -> true)
+    && Mtype.has_macro_components m.mod_env m.mod_type
   in
   let expr iter (e : Typedtree.expression) =
     match e.exp_desc with
     | Texp_splice { spl_top_level = true; _ } -> found e.exp_loc
     | _ -> Tast_iterator.default_iterator.expr iter e
   in
-  let iter = { Tast_iterator.default_iterator with expr } in
-  iter.module_expr iter me
+  let structure_item iter (item : Typedtree.structure_item) =
+    (match item.str_desc with
+     | Tstr_value (_, Static, _) -> found item.str_loc
+     | _ -> ());
+    Tast_iterator.default_iterator.structure_item iter item;
+    match item.str_desc with
+    | Tstr_module { mb_presence = Mp_present; mb_expr = m; _ }
+    | Tstr_include { incl_mod = m; _ }
+    | Tstr_open { open_expr = m; _ }
+      when holds m ->
+        found m.mod_loc
+    | _ -> ()
+  in
+  let iter =
+    { Tast_iterator.default_iterator with expr; structure_item }
+  in
+  iter.module_expr iter me;
+  if holds me then found me.mod_loc
+
+let check_functor_argument_range loc env mty =
+  if Mtype.has_macro_components env mty then
+    Error.log_and_raise loc env Macro_in_functor_argument
+
+let check_plain_functor_range loc env ~arg =
+  match arg with
+  | Types.Unit -> ()
+  | Types.Named (_, mty) -> check_functor_argument_range loc env mty
 
 (* Additional validity checks on type definitions arising from
    recursive modules *)
@@ -954,7 +1012,10 @@ module Merge = struct
             | Some previous_mty, false ->
                 let sig_env = Env.add_signature sg_for_env sig_env in
                 Includemod.check_modtype_equiv ~loc sig_env id previous_mty mty
-            | _, _ -> ()
+            | None, _ ->
+                if Mtype.has_macro_components env mty then
+                  Error.log_and_raise loc env Macro_in_abstract_modtype
+            | Some _, true -> ()
           in
           (* Create replacement item *)
           let new_item =
@@ -1021,6 +1082,12 @@ module Merge = struct
   let () =
     Typetexp.forward_decl.check_package_with_type_constraints <-
       check_package_with_type_constraints
+
+  let check_package_level loc env mty =
+    if Mtype.has_macro_components env mty then
+      Error.log_and_raise loc env Macro_in_package
+
+  let () = Typetexp.forward_decl.check_package_level <- check_package_level
 
   (* Helper for handling constraints on signatures: destructive constraints,
      written with ":=", actually remove the field from the signature, whereas
@@ -1629,6 +1696,7 @@ and transl_modtype_aux env smty =
           Named (id, param, arg), Types.Named (id, arg.mty_type), newenv
       in
       let res = transl_modtype newenv sres in
+      check_plain_functor_range smty.pmty_loc env ~arg:ty_arg;
       mkmty (Tmty_functor (t_arg, res))
         (Mty_functor(ty_arg, res.mty_type)) env loc
         smty.pmty_attributes
@@ -2461,6 +2529,28 @@ let check_package_closed ~loc ~env ~typ fl =
 
 let not_principal msg = Warnings.Not_principal (Format_doc.Doc.msg msg)
 
+let type_value_bindings ~names ~shape_map ~def_env ~rec_env ~record
+      rec_flag sdefs =
+  let (defs, newenv) = Typecore.type_binding def_env rec_flag sdefs in
+  let defs =
+    match rec_flag with
+    | Recursive -> Typecore.annotate_recursive_bindings rec_env defs
+    | Nonrecursive -> defs
+  in
+  let newenv = record defs newenv in
+  let items, shape_map =
+    List.fold_left
+      (fun (acc, shape_map) (id, { Asttypes.loc; _ }, _typ, _uid)->
+        Signature_names.check_value names loc id;
+        let vd =  Env.find_value (Pident id) newenv in
+        Sig_value(id, vd, Exported) :: acc,
+        Shape.Map.add_value shape_map id vd.val_uid
+      )
+      ([], shape_map)
+      (let_bound_idents_full defs)
+  in
+  defs, List.rev items, shape_map, newenv
+
 let rec type_module ?(alias=false) ~strengthen ~funct_body anchor env smod =
   let delayed () =
     Builtin_attributes.warning_scope smod.pmod_attributes
@@ -2568,6 +2658,7 @@ and type_module_aux ~alias ~strengthen ~funct_body anchor env smod =
           Named (id, param, mty), Types.Named (id, mty.mty_type), newenv,
           var, true
       in
+      check_plain_functor_range smod.pmod_loc env ~arg:ty_arg;
       let body, body_shape =
         type_module ~strengthen:true ~funct_body None newenv sbody
       in
@@ -2899,32 +2990,37 @@ and type_str_item ~names ~toplevel ~funct_body anchor env shape_map
             (fun () -> Typecore.type_expression env sexpr)
         in
         Tstr_eval (expr, attrs), [], shape_map, env
-    | Pstr_value(_, Static, _) ->
-        Misc.fatal_error "static bindings: not implemented"
     | Pstr_value(rec_flag, Value, sdefs) ->
-        let (defs, newenv) =
-          Typecore.type_binding env rec_flag sdefs in
-        let defs = match rec_flag with
-          | Recursive -> Typecore.annotate_recursive_bindings env defs
-          | Nonrecursive -> defs
+        let defs, items, shape_map, newenv =
+          type_value_bindings ~names ~shape_map ~def_env:env ~rec_env:env
+            ~record:(fun _defs newenv -> newenv) rec_flag sdefs
         in
-        (* Note: Env.find_value does not trigger the value_used event. Values
-           will be marked as being used during the signature inclusion test. *)
-        let items, shape_map =
-          List.fold_left
-            (fun (acc, shape_map) (id, { Asttypes.loc; _ }, _typ, _uid)->
-              Signature_names.check_value names loc id;
-              let vd =  Env.find_value (Pident id) newenv in
-              Sig_value(id, vd, Exported) :: acc,
-              Shape.Map.add_value shape_map id vd.val_uid
-            )
-            ([], shape_map)
-            (let_bound_idents_full defs)
-        in
-        Tstr_value(rec_flag, defs),
-        List.rev items,
+        Tstr_value(rec_flag, Value, defs),
+        items,
         shape_map,
         newenv
+    | Pstr_value (rec_flag, Static, sdefs) ->
+        let original_level = Env.get_env_level env in
+        let static_level_env = Env.with_level_down env in
+        let record defs newenv =
+          List.fold_left
+            (fun env (id, _, _, _) ->
+               let vd = Env.find_value (Pident id) env in
+               let vd =
+                 { vd with val_staging_level = original_level;
+                           val_macro = Static }
+               in
+               Env.add_value id vd env)
+            newenv (let_bound_idents_full defs)
+        in
+        let defs, items, shape_map, newenv =
+          type_value_bindings ~names ~shape_map ~def_env:static_level_env
+            ~rec_env:env ~record rec_flag sdefs
+        in
+        Tstr_value(rec_flag, Static, defs),
+        items,
+        shape_map,
+        Env.with_level original_level newenv
     | Pstr_val sdesc ->
         Error.log_and_raise sdesc.pval_loc env Val_in_structure
     | Pstr_primitive sdesc ->
@@ -3327,6 +3423,8 @@ let type_package env m pack =
     end
   in
   Mtype.lower_nongen outer_scope modl.mod_type;
+  if has_compile_time_bindings modl then
+    Error.log_and_raise modl.mod_loc env Macro_in_local_module;
   let fl', env =
     match pack.pack_constraints with
     | [] -> [], env
@@ -3395,6 +3493,28 @@ let type_str_item env pstri =
     type_str_item
       ~toplevel:false ~funct_body:false ~names:(Signature_names.create ())
       None env Shape.Map.empty pstri
+  in
+  let check loc mty =
+    if Mtype.has_macro_components env mty then
+      Error.log_and_raise loc env Macro_in_local_module
+  in
+  let check_module loc (me : Typedtree.module_expr) =
+    check loc me.mod_type;
+    if has_compile_time_bindings me then
+      Error.log_and_raise loc env Macro_in_local_module
+  in
+  let () =
+    match si.str_desc with
+    | Tstr_module mb -> check_module si.str_loc mb.mb_expr
+    | Tstr_recmodule mbs ->
+        List.iter (fun mb -> check_module si.str_loc mb.mb_expr) mbs
+    | Tstr_modtype mtd ->
+        Option.iter (fun mty -> check si.str_loc mty.mty_type) mtd.mtd_type
+    | Tstr_open { open_expr = { mod_desc = Tmod_ident _; _ }; _ } ->
+        ()
+    | Tstr_open od -> check_module si.str_loc od.open_expr
+    | Tstr_include incl -> check_module si.str_loc incl.incl_mod
+    | _ -> ()
   in
   si, new_env
 
@@ -3902,6 +4022,23 @@ let report_error ~loc _env = function
   | Unexpected_hole ->
       Location.errorf ~loc
         "Uninterpreted module wildcard %a." Style.inline_code "_"
+  | Macro_in_functor_argument ->
+      Location.errorf ~loc
+        "The argument of a functor cannot contain compile-time components\
+       @ (static bindings)."
+  | Macro_in_package ->
+      Location.errorf ~loc
+        "This module type cannot be used as a first-class module:@ \
+         it has compile-time components (static bindings)."
+  | Macro_in_abstract_modtype ->
+      Location.errorf ~loc
+        "An abstract module type cannot be instantiated with this module@ \
+         type: it has compile-time components (static bindings)."
+  | Macro_in_local_module ->
+      Location.errorf ~loc
+        "A locally bound module cannot have compile-time components@ \
+         (static bindings).@ \
+         Bind it at the top level of a structure instead."
   | Compile_time_code_in_recursive_module ->
       Location.errorf ~loc
         "Compile-time code cannot appear in a recursive module.@ \

@@ -104,7 +104,7 @@ module Error: sig
     | Not_less_than of module_type_diff
     | Incomparable of
         {less_than:module_type_diff; greater_than: module_type_diff}
-
+    | Macro_components
 
   type all =
     | In_Compilation_unit of (string, signature_symptom) diff

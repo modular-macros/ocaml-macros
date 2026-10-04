@@ -125,7 +125,7 @@ module Error = struct
     | Not_less_than of module_type_diff
     | Incomparable of
         {less_than:module_type_diff; greater_than: module_type_diff}
-
+    | Macro_components
 
   type all =
     | In_Compilation_unit of (string, signature_symptom) diff
@@ -990,7 +990,10 @@ and modtype_infos ~core ~loc env ~direction subst id info1 info2 =
   let r =
     match (info1.mtd_type, info2.mtd_type) with
       (None, None) -> Ok Tcoerce_none
-    | (Some _, None) -> Ok Tcoerce_none
+    | (Some mty1, None) ->
+        if Mtype.has_macro_components env mty1 then
+          Error Error.Macro_components
+        else Ok Tcoerce_none
     | (Some mty1, Some mty2) ->
         check_modtype_equiv ~core ~direction ~loc env mty1 mty2
     | (None, Some mty2) ->
