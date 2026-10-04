@@ -1,0 +1,9 @@
+module type Interface = sig val dir : string val only_in_order_a : unit end
+compile-time code reads order_a
+val read : string = "order_a"
+
+module type Interface = sig val dir : string val only_in_order_a : unit end
+val read : string
+compile-time code reads order_a
+search_order.cmo : order_a/same.cmo
+search_order.cmx : order_a/same.cmx

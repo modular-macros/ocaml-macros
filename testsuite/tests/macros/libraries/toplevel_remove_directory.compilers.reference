@@ -1,0 +1,22 @@
+Line 1, characters 15-27:
+1 | $let control = Counter.next ();;
+                   ^^^^^^^^^^^^
+Error: Counter.next is bound at run time, but this use is in compile-time code.
+$val before : int = 1
+$val next : unit -> int = <fun>
+Line 1, characters 13-25:
+1 | $let after = Counter.next ();;
+                 ^^^^^^^^^^^^
+Error: Counter.next is bound at run time, but this use is in compile-time code.
+$val kept : int = 2
+Line 1, characters 13-25:
+1 | $let after = Counter.next ();;
+                 ^^^^^^^^^^^^
+Error: Counter.next is bound at run time, but this use is in compile-time code.
+$val again : int = 3
+Line 1, characters 18-30:
+1 | let at_run_time = Counter.next ();;
+                      ^^^^^^^^^^^^
+Error: Counter.next cannot be used at run time:
+       the unit Counter is available to compile-time code only.
+

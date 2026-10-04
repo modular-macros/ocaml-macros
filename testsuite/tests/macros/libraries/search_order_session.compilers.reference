@@ -1,0 +1,7 @@
+module type Interface = sig val dir : string val only_in_order_b : unit end
+val read : string = "order_b"
+Line 1, characters 31-39:
+1 | let read_again = $(Expr.string Same.dir);;
+                                   ^^^^^^^^
+Error: Same.dir is bound at run time, but this use is in compile-time code.
+

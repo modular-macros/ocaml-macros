@@ -56,6 +56,8 @@ val toplevel_name: Ident.t -> string
 val toplevel_macros_name: Ident.t -> string
 
 val toplevel_splice_failed_key: string
+
+val static_unit_suffix : string
 val nat_toplevel_name: Ident.t -> Ident.t * int
 
 val primitive_declarations: Primitive.description list ref

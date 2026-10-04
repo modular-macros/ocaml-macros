@@ -71,7 +71,7 @@ include Topcommon.MakeEvalPrinter(EvalBase)
 
 let may_trace = ref false (* Global lock on tracing *)
 
-let load_lambda ppf lam =
+let load_lambda ?(check_reloc = ignore) ppf lam =
   if !Clflags.dump_rawlambda then fprintf ppf "%a@." Printlambda.lambda lam;
   let slam = Simplif.simplify_lambda lam in
   if !Clflags.dump_lambda then fprintf ppf "%a@." Printlambda.lambda slam;
@@ -82,6 +82,7 @@ let load_lambda ppf lam =
   let (code, reloc, events) =
     Emitcode.to_memory instrs
   in
+  check_reloc reloc;
   let initial_symtable = Symtable.current_state() in
   Symtable.patch_object code reloc;
   Symtable.check_global_initialized reloc;
@@ -125,6 +126,9 @@ exception Compile_time_eval_raised of Location.t option * exn
 
 exception Compile_time_eval_exited of Location.t option
 
+exception Generative_unit_required of
+    string * Generativity.reason * string list
+
 let () =
   let at_phrase = function
     | Some loc -> loc
@@ -144,6 +148,21 @@ let () =
                "Compile-time evaluation of %s called %a."
                (if splice = None then "this phrase" else "this splice")
                Style.inline_code "exit")
+      | Generative_unit_required (unit, reason, through) ->
+          Some
+            (Location.errorf ~loc:(at_phrase None)
+               "The unit %a cannot be used by compile-time code:\
+              @ it %a.\
+              @ Compile-time code would run an instance of the unit of \
+                its own,\
+              @ whose types may differ from those of the program's.\
+              @ The compile-time part of this phrase requires it %s."
+               Style.inline_code unit
+               (Format_doc.pp_print_list
+                  ~pp_sep:(fun ppf () -> Format_doc.fprintf ppf ",@ ")
+                  Format_doc.pp_print_string)
+               (Generativity.describe reason)
+               (Generativity.describe_through through))
       | _ -> None)
 
 exception Exit_called
@@ -159,11 +178,46 @@ let catching_exit f =
   in
   result, !called
 
+let static_units_loaded : (string, Generativity.t * string list) Hashtbl.t =
+  Hashtbl.create 16
+
+let static_units_refused :
+  (string, Generativity.t * (string * Generativity.reason * string list))
+    Hashtbl.t =
+  Hashtbl.create 16
+
+let static_unit_name name =
+  let suffix = Translmod.static_unit_suffix in
+  if Filename.check_suffix name suffix
+  then Some (Filename.chop_suffix name suffix)
+  else None
+
+let refusal_through u (unit, reason, between) =
+  (unit, reason, if String.equal u unit then [] else u :: between)
+
+let static_requirement_refusal names =
+  List.find_map
+    (fun n ->
+       Option.bind (static_unit_name n) (fun u ->
+         Option.map (fun (_, refusal) -> refusal_through u refusal)
+           (Hashtbl.find_opt static_units_refused u)))
+    names
+
+let check_static_requirements reloc =
+  Option.iter
+    (fun (unit, reason, through) ->
+       raise (Generative_unit_required (unit, reason, through)))
+    (static_requirement_refusal
+       (List.map Symtable.Compunit.name (Symtable.required_compunits reloc)))
+
 let run_static_lambda ppf slam =
   let splice = ref None in
   setvalue Translmod.toplevel_splice_failed_key
     (Obj.repr (fun (loc : Location.t) -> splice := Some loc));
-  match catching_exit (fun () -> load_lambda ppf slam) with
+  match
+    catching_exit
+      (fun () -> load_lambda ~check_reloc:check_static_requirements ppf slam)
+  with
   | _, true -> raise (Compile_time_eval_exited !splice)
   | Result holes, false -> (Obj.obj holes : Lambda.lambda array)
   | Exception Sys.Break, false -> raise Sys.Break
@@ -312,7 +366,97 @@ let report_corrupt ppf name =
      object file.@." name;
   false
 
+let static_unit_requirements cu =
+  List.map Symtable.Compunit.name
+    (Symtable.required_compunits cu.cu_reloc @ cu.cu_required_compunits)
+
+let static_refusals units =
+  let marks tbl = Hashtbl.fold (fun n (g, _) l -> (n, g) :: l) tbl [] in
+  let generative =
+    Generativity.generative
+      (marks static_units_loaded @ marks static_units_refused
+       @ List.map
+           (fun cu -> (Symtable.Compunit.name cu.cu_name, cu.cu_generativity))
+           units)
+  in
+  let in_file = Hashtbl.create 16 in
+  List.iter
+    (fun cu -> Hashtbl.replace in_file (Symtable.Compunit.name cu.cu_name) cu)
+    units;
+  let memo = Hashtbl.create 16 in
+  let rec refusal u =
+    match Hashtbl.find_opt memo u with
+    | Some r -> r
+    | None ->
+        Hashtbl.replace memo u None;
+        let r =
+          match List.assoc_opt u generative with
+          | Some reason -> Some (u, reason, [])
+          | None ->
+              match Hashtbl.find_opt static_units_refused u with
+              | Some (_, refusal) -> Some refusal
+              | None ->
+                  match Hashtbl.find_opt in_file u with
+                  | None -> None
+                  | Some cu ->
+                      List.find_map
+                        (fun r -> Option.map (refusal_through r) (refusal r))
+                        (static_unit_requirements cu)
+        in
+        Hashtbl.replace memo u r;
+        r
+  in
+  refusal
+
+let toplevel_units = ref Misc.Stdlib.String.Set.empty
+
 let is_twin name = Filename.check_suffix name "$macros"
+
+let compile_time_name name =
+  if Misc.Stdlib.String.Set.mem name !toplevel_units || is_twin name
+  then name
+  else name ^ Translmod.static_unit_suffix
+
+let for_compile_time cu =
+  let rename (Compunit name) = Compunit (compile_time_name name) in
+  let rename_reloc (reloc, pos) =
+    (match reloc with
+     | Reloc_getcompunit u -> Reloc_getcompunit (rename u)
+     | Reloc_setcompunit u -> Reloc_setcompunit (rename u)
+     | (Reloc_literal _ | Reloc_getpredef _ | Reloc_primitive _) as r -> r),
+    pos
+  in
+  { cu with
+    cu_reloc = List.map rename_reloc cu.cu_reloc;
+    cu_required_compunits = List.map rename cu.cu_required_compunits }
+
+let report_static_refusal ppf name n (unit, reason, between) =
+  fprintf ppf
+    "Cannot load %s for compile-time code:@ the unit %s \
+     %a.@ Compile-time code would run an \
+     instance of the unit of its own,@ whose types may \
+     differ from those of the program's.@ %s@."
+    name unit
+    (Format.pp_print_list
+       ~pp_sep:(fun ppf () -> Format.fprintf ppf ",@ ")
+       Format.pp_print_string)
+    (Generativity.describe reason)
+    (if String.equal n unit then "The file holds it."
+     else
+       Printf.sprintf "Its unit %s requires it %s." n
+         (Generativity.describe_through between))
+
+let as_loaded ppf name cu =
+  let n = Symtable.Compunit.name cu.cu_name in
+  if not (is_twin n) then cu
+  else begin
+    let cu = for_compile_time cu in
+    match static_requirement_refusal (static_unit_requirements cu) with
+    | None -> cu
+    | Some refusal ->
+        report_static_refusal ppf name n refusal;
+        raise Load_failed
+  end
 
 type load = {
   mutable given_file : string;
@@ -332,7 +476,7 @@ let loads load n =
   if is_twin n then
     not (String.Set.mem n load.twins_loaded)
     && (String.Set.mem n load.current || not loaded)
-  else not loaded
+  else Option.is_none (static_unit_name n) && not loaded
 
 let unit_file load n =
   let file = n ^ ".cmo" in
@@ -379,6 +523,7 @@ and really_load_file load ~given recursive ppf name filename ic =
       if given then make_current load filename [n];
       if is_twin n then
         load.twins_loaded <- String.Set.add n load.twins_loaded;
+      let cu = as_loaded ppf name cu in
       if recursive then
         List.iter
           (fun (reloc, _) -> match reloc with
@@ -419,7 +564,9 @@ and really_load_file load ~given recursive ppf name filename ic =
         load.twins_loaded <-
           String.Set.union load.twins_loaded
             (String.Set.of_list (List.filter is_twin names));
-        List.iter (load_compunit ic filename ppf) lib.lib_units;
+        List.iter
+          (fun cu -> load_compunit ic filename ppf (as_loaded ppf name cu))
+          lib.lib_units;
         List.iter (fun cu -> load_macros_twin load ppf cu.cu_name)
           lib.lib_units;
         true
@@ -438,8 +585,69 @@ let load_file recursive ppf name =
   in
   load_file_for load ~given:true recursive ppf name
 
+let load_static_file ppf name =
+  match Load_path.find name with
+  | exception Not_found ->
+      fprintf ppf "Cannot find file %s.@." name; false
+  | filename ->
+      let ic = open_in_bin filename in
+      Misc.try_finally ~always:(fun () -> close_in ic) @@ fun () ->
+      try
+        let buffer =
+          really_input_string ic (String.length Config.cmo_magic_number)
+        in
+        let archive = buffer = Config.cma_magic_number in
+        let units =
+          if buffer = Config.cmo_magic_number then begin
+            let compunit_pos = input_binary_int ic in
+            seek_in ic compunit_pos;
+            [ (input_value ic : compilation_unit) ]
+          end
+          else if archive then begin
+            let toc_pos = input_binary_int ic in
+            seek_in ic toc_pos;
+            let lib = (input_value ic : library) in
+            List.iter
+              (fun dllib ->
+                 let name = Dll.extract_dll_name dllib in
+                 try Dll.open_dlls Dll.For_execution [name]
+                 with Failure reason ->
+                   fprintf ppf
+                     "Cannot load required shared library %s.@.\
+                      Reason: %s.@." name reason;
+                   raise Load_failed)
+              lib.lib_dllibs;
+            lib.lib_units
+          end
+          else begin
+            fprintf ppf "File %s is not a bytecode object file.@." name;
+            raise Load_failed
+          end
+        in
+        let refusal = static_refusals units in
+        List.iter
+          (fun cu ->
+             let n = Symtable.Compunit.name cu.cu_name in
+             match refusal n with
+             | Some r ->
+                 Hashtbl.replace static_units_refused n (cu.cu_generativity, r);
+                 if not archive then begin
+                   report_static_refusal ppf name n r;
+                   raise Load_failed
+                 end
+             | None ->
+                 load_compunit ic filename ppf (for_compile_time cu);
+                 Hashtbl.replace static_units_loaded n
+                   (cu.cu_generativity, static_unit_requirements cu))
+          units;
+        true
+      with
+      | Load_failed -> false
+      | End_of_file | Failure _ | Sys_error _ -> report_corrupt ppf name
+
 let init () =
   let crc_intfs = Symtable.init_toplevel() in
   Compmisc.init_path ();
   Env.import_crcs ~source:Sys.executable_name crc_intfs;
-  ()
+  toplevel_units :=
+    Misc.Stdlib.String.Set.of_list (List.map fst crc_intfs)

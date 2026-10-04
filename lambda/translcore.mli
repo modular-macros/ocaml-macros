@@ -32,13 +32,19 @@ type macro_env =
 
 type context =
   { world : world;
+    quotation_depth : int;
     macro_env : macro_env option;
     splice_source : (context -> expression -> lambda_splice) option;
     closing : Ident.t Ident.Map.t;
     quoted_variables : Ident.Set.t ref option;
-    generator_environments : Ident.Set.t ref option }
+    generator_environments : Ident.Set.t ref option;
+    unit_globals : Ident.t -> Ident.t }
 
 val initial_context: unit -> context
+
+val in_quotation: context -> bool
+
+val rename_unit_globals: context -> lambda -> lambda
 
 val pure_module : module_expr -> let_kind
 

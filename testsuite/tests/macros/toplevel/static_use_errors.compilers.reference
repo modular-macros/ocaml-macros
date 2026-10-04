@@ -1,0 +1,27 @@
+File su_intf.cmi is not a bytecode object file.
+File su_truncated.cmo is corrupt or truncated: it is not a readable bytecode object file.
+Cannot load su_choice.cmo for compile-time code:
+the unit Su_choice chooses the representation of a type when it is initialized,
+by a first-class module that it unpacks at the top level of its structure.
+Compile-time code would run an instance of the unit of its own,
+whose types may differ from those of the program's.
+The file holds it.
+Cannot load su_via.cmo for compile-time code:
+the unit Su_choice chooses the representation of a type when it is initialized,
+by a first-class module that it unpacks at the top level of its structure.
+Compile-time code would run an instance of the unit of its own,
+whose types may differ from those of the program's.
+Its unit Su_via requires it directly.
+Cannot load su_via2.cmo for compile-time code:
+the unit Su_choice chooses the representation of a type when it is initialized,
+by a first-class module that it unpacks at the top level of its structure.
+Compile-time code would run an instance of the unit of its own,
+whose types may differ from those of the program's.
+Its unit Su_via2 requires it through Su_via.
+Line 1:
+Error: Reference to undefined compilation unit `Su_intf$static'
+Hint: This means that compile-time code uses the module Su_intf, 
+      whose implementation is not loaded for compile-time code.
+      Did you mean to load it using #static_use?
+val a : int = 1
+

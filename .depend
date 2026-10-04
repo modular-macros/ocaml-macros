@@ -7755,7 +7755,6 @@ toplevel/topcommon.cmo : \
     bytecomp/dll.cmi \
     utils/config.cmi \
     driver/compmisc.cmi \
-    driver/compenv.cmi \
     file_formats/cmo_format.cmi \
     utils/clflags.cmi \
     parsing/asttypes.cmi \
@@ -7792,7 +7791,6 @@ toplevel/topcommon.cmx : \
     bytecomp/dll.cmx \
     utils/config.cmx \
     driver/compmisc.cmx \
-    driver/compenv.cmx \
     file_formats/cmo_format.cmi \
     utils/clflags.cmx \
     parsing/asttypes.cmx \

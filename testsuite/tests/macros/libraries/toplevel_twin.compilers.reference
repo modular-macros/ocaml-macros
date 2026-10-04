@@ -1,0 +1,12 @@
+Line 1:
+Error: Reference to undefined compilation unit `Counter$static'
+Hint: This means that compile-time code uses the module Counter, 
+      whose implementation is not loaded for compile-time code.
+      Found lib/counter.cmo in the load paths. Did you mean to load it using 
+      #static_use "counter.cmo"?
+val first : int = 1
+val second : int = 2
+val third : int = 30
+val fourth : int = 4
+val run_time : int = 1
+

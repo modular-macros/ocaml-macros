@@ -1,0 +1,48 @@
+$val s : string = "b"
+Line 1:
+Error: The unit Choice cannot be used by compile-time code:
+       it chooses the representation of a type when it is initialized,
+       by a first-class module that it unpacks at the top level of its structure.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The compile-time part of this phrase requires it directly.
+Cannot load via.cmo for compile-time code:
+the unit Choice chooses the representation of a type when it is initialized,
+by a first-class module that it unpacks at the top level of its structure.
+Compile-time code would run an instance of the unit of its own,
+whose types may differ from those of the program's.
+Its unit Via requires it directly.
+Line 1:
+Error: The unit Choice cannot be used by compile-time code:
+       it chooses the representation of a type when it is initialized,
+       by a first-class module that it unpacks at the top level of its structure.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The compile-time part of this phrase requires it through Via.
+Cannot load choice.cmo for compile-time code:
+the unit Choice chooses the representation of a type when it is initialized,
+by a first-class module that it unpacks at the top level of its structure.
+Compile-time code would run an instance of the unit of its own,
+whose types may differ from those of the program's.
+The file holds it.
+$val w : int = 0
+Line 1:
+Error: Reference to undefined compilation unit `Gen_functor$static'
+Hint: This means that compile-time code uses the module Gen_functor, 
+      whose implementation is not loaded for compile-time code.
+      Found lib/gen_functor.cmo in the load paths. 
+      Did you mean to load it using #static_use "gen_functor.cmo"?
+Cannot load applies.cmo for compile-time code:
+the unit Applies chooses the representation of a type when it is initialized,
+by applying the functor Gen_functor.F, whose body unpacks a first-class module.
+Compile-time code would run an instance of the unit of its own,
+whose types may differ from those of the program's.
+The file holds it.
+Line 1:
+Error: The unit Applies cannot be used by compile-time code:
+       it chooses the representation of a type when it is initialized,
+       by applying the functor Gen_functor.F, whose body unpacks a first-class module.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The compile-time part of this phrase requires it directly.
+

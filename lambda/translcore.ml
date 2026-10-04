@@ -61,20 +61,34 @@ type macro_env =
 
 type context =
   { world : world;
+    quotation_depth : int;
     macro_env : macro_env option;
     splice_source : (context -> expression -> lambda_splice) option;
     closing : Ident.t Ident.Map.t;
     quoted_variables : Ident.Set.t ref option;
     generator_environments : Ident.Set.t ref option;
+    unit_globals : Ident.t -> Ident.t;
  }
 
 let initial_context () =
   { world = Run_world;
+    quotation_depth = 0;
     macro_env = None;
     splice_source = None;
     closing = Ident.Map.empty;
     quoted_variables = None;
-    generator_environments = None }
+    generator_environments = None;
+    unit_globals = Fun.id }
+
+let in_quotation ctx = ctx.quotation_depth > 0
+
+let rename_unit_globals ctx lam =
+  Lambda.map
+    (function
+      | Lprim (Pgetglobal id, args, loc) ->
+          Lprim (Pgetglobal (ctx.unit_globals id), args, loc)
+      | lam -> lam)
+    lam
 
 let captured_index me h =
   List.find_map
@@ -670,7 +684,8 @@ and transl_exp0 ~in_new_scope ~ctx ~scopes e =
     Env.enter_quotation_translation e.exp_env evidence;
     let body =
       Misc.try_finally ~always:Env.leave_translation (fun () ->
-        transl_exp ~ctx ~scopes e)
+        transl_exp ~ctx:{ ctx with quotation_depth = ctx.quotation_depth + 1 }
+          ~scopes e)
     in
     let body =
       match ctx.macro_env with
@@ -686,13 +701,18 @@ and transl_exp0 ~in_new_scope ~ctx ~scopes e =
       ctx.quoted_variables;
     Translquote.quote_expression body
   | Texp_splice { spl_top_level = false; spl_exp = e } ->
-      let vars = ref Ident.Set.empty in
-      Env.enter_splice_translation ();
-      let body =
-        Misc.try_finally ~always:Env.leave_translation (fun () ->
-          transl_exp ~ctx:{ ctx with quoted_variables = Some vars } ~scopes e)
-      in
-      Lsplice (close_splice (of_location ~scopes e.exp_loc) !vars body)
+     let ctx =
+       if in_quotation ctx
+       then { ctx with quotation_depth = ctx.quotation_depth - 1 }
+       else ctx
+     in
+     let vars = ref Ident.Set.empty in
+     Env.enter_splice_translation ();
+     let body =
+       Misc.try_finally ~always:Env.leave_translation (fun () ->
+         transl_exp ~ctx:{ ctx with quoted_variables = Some vars } ~scopes e)
+     in
+     Lsplice (close_splice (of_location ~scopes e.exp_loc) !vars body)
   | Texp_splice { spl_exp; spl_top_level = true } ->
     begin
       match ctx.splice_source with

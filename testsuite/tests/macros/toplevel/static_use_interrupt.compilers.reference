@@ -1,0 +1,4 @@
+$val before : int = 1
+Interrupted.
+val a : int = 1
+

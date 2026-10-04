@@ -726,6 +726,13 @@ let dummy_slots ids next fields =
     (fun id body -> Llet (Alias, Pgenval, id, Lconst const_unit, body))
     ids body
 
+let static_unit_suffix = "$static"
+
+let toplevel_unit_globals id =
+  if Env.is_compile_time_library_unit (Ident.name id)
+  then Ident.create_persistent (Ident.name id ^ static_unit_suffix)
+  else id
+
 let hole_function params code =
   let params =
     match params with
@@ -2228,7 +2235,9 @@ let transl_toplevel_phrase str =
   Translprim.clear_used_primitives ();
   let scopes = empty_scopes in
   let env = str.str_final_env in
-  let ctx = initial_context () in
+  let ctx =
+    { (initial_context ()) with unit_globals = toplevel_unit_globals }
+  in
   let run_time_idents, compile_time_idents =
     List.fold_right
       (fun item (run, compile) ->
@@ -2314,7 +2323,7 @@ let transl_toplevel_phrase str =
   toplevel_compile_time_idents :=
     List.fold_left (fun s id -> Ident.Set.add id s)
       !toplevel_compile_time_idents compile_time_idents;
-  static, run_term
+  rename_unit_globals ctx static, run_term
 
 let get_component = function
     None -> Lconst const_unit
