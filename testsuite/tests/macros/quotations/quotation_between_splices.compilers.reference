@@ -1,0 +1,4 @@
+File "quotation_between_splices.ml", line 27, characters 10-23:
+27 | let b = $(Option.get !r)
+               ^^^^^^^^^^^^^
+Error: The code built by this splice has a variable escaping a quotation's scope: x.

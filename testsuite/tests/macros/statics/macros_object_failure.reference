@@ -1,0 +1,24 @@
+-- the static program fails
+mof failed: Error: Compile-time evaluation of this splice raised Failure("unfinished").
+no object of mof
+the client is rejected: Cannot find mof$macros.cmo,
+-- the back end fails
+mof failed: Error: I/O error on mof.<obj>
+no object of mof
+the client is rejected: Cannot find mof$macros.cmo,
+-- a warning is an error
+mof failed: Error (warning 26 [unused-var]): unused variable y.
+no object of mof
+the client is rejected: Cannot find mof$macros.cmo,
+-- the compilation succeeds
+during the run of the static program, the object of mof is not at its name
+the object of mof is there
+the client prints 42
+-- an earlier compilation of another version succeeded
+mof failed: Error: Compile-time evaluation of this splice raised Failure("unfinished").
+the object of mof is that of the earlier compilation
+the client prints 1
+-- ocamlc compiled the unit, and then this compiler's back end fails
+mof failed: Error: I/O error on mof.<obj>
+the object of mof is that of the earlier compilation
+the client prints 42

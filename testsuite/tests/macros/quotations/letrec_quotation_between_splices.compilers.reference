@@ -1,0 +1,4 @@
+File "letrec_quotation_between_splices.ml", line 24, characters 26-39:
+24 | and c = { v = 3; next = $(Option.get !r) }
+                               ^^^^^^^^^^^^^
+Error: The code built by this splice has a variable escaping a quotation's scope: d.

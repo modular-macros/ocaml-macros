@@ -17,8 +17,10 @@ open Misc
 open Compile_common
 
 type error =
+  | Not_a_bytecode_object of string
   | Static_runner_not_found of string
   | Static_link_failed of string
+  | Macro_object_not_found of { file : string; unit_name : string }
   | Static_program_failed of { base : string; status : int }
   | Static_program_no_holes of { base : string }
   | Static_program_reported of string
@@ -52,10 +54,60 @@ let static_runner () =
 let absolute f =
   if Filename.is_relative f then Filename.concat (Sys.getcwd ()) f else f
 
-let static_objfiles ~static_prefix =
-  let static_cmo = static_prefix ^ ".cmo"
+let read_compunit ~loc filename =
+  let ic = open_in_bin filename in
+  Misc.try_finally ~always:(fun () -> close_in ic)
+    (fun () ->
+       match
+         let magic = String.length Config.cmo_magic_number in
+         if really_input_string ic magic <> Config.cmo_magic_number then
+           raise (Error (loc, Not_a_bytecode_object filename));
+         seek_in ic (input_binary_int ic);
+         (input_value ic : Cmo_format.compilation_unit)
+       with
+       | cu -> cu
+       | exception (End_of_file | Failure _ | Sys_error _) ->
+           raise (Error (loc, Not_a_bytecode_object filename)))
+
+let macro_units_of compunit =
+  List.filter_map
+    (function
+      | (Cmo_format.Reloc_getcompunit (Cmo_format.Compunit name), _)
+        when Filename.check_suffix name "$macros" -> Some name
+      | _ -> None)
+    compunit.Cmo_format.cu_reloc
+
+let macro_object_closure ~loc roots =
+  let seen = Hashtbl.create 8 and order = ref [] in
+  let rec visit name =
+    if not (Hashtbl.mem seen name) then begin
+      Hashtbl.add seen name ();
+      let file = Unit_info.normalize name ^ ".cmo" in
+      match Load_path.find_normalized file with
+      | exception Not_found ->
+          raise (Error (loc, Macro_object_not_found
+                               { file;
+                                 unit_name =
+                                   Filename.chop_suffix name "$macros" }))
+      | path ->
+          let cu = read_compunit ~loc path in
+          List.iter visit (macro_units_of cu);
+          order := path :: !order
+    end
   in
-  [ absolute static_cmo ]
+  List.iter visit roots;
+  List.rev !order
+
+let static_objfiles ~loc ~static_prefix ~own =
+  let static_cmo = static_prefix ^ ".cmo" in
+  let own_unit = read_compunit ~loc own in
+  let own_name = let Cmo_format.Compunit n = own_unit.Cmo_format.cu_name in n in
+  List.map absolute
+    (macro_object_closure ~loc
+       (List.filter (fun name -> not (String.equal name own_name))
+          (macro_units_of own_unit
+           @ macro_units_of (read_compunit ~loc static_cmo)))
+     @ [ own; static_cmo ])
 
 let read_reply file =
   if not (Sys.file_exists file) then None
@@ -67,18 +119,26 @@ let read_reply file =
 
 let remove_kept kept =
   remove_file (kept ^ ".cmo");
+  remove_file (kept ^ "-macros.cmo");
   remove_file (kept ^ ".objs")
 
-let keep_for_inspection ~static_prefix ~kept objs =
-  let file = static_prefix ^ ".cmo" and copy = kept ^ ".cmo" in
-  Sys.rename file copy;
+let keep_for_inspection ~static_prefix ~own ~kept objs =
+  let moves =
+    [ (static_prefix ^ ".cmo", kept ^ ".cmo"); (own, kept ^ "-macros.cmo") ]
+  in
+  List.iter (fun (file, copy) -> Sys.rename file copy) moves;
   let objs =
-    List.map (fun f -> if String.equal f file then absolute copy else f) objs
+    List.map
+      (fun file ->
+         match List.assoc_opt file moves with
+         | Some copy -> absolute copy
+         | None -> file)
+      objs
   in
   Misc.output_to_file_via_temporary ~mode:[Open_binary] (kept ^ ".objs")
     (fun _ oc -> output_value oc (objs : string list))
 
-let run_static_program ~loc ~static_prefix ~kept objs =
+let run_static_program ~loc ~static_prefix ~own ~kept objs =
   let objs_file = static_prefix ^ ".objs"
   and link_file = static_prefix ^ ".linkerr"
   and failure_file = static_prefix ^ ".err"
@@ -95,12 +155,13 @@ let run_static_program ~loc ~static_prefix ~kept objs =
   in
   let failed loc error = remove_kept kept; raise (Error (loc, error)) in
   let failed_keeping error =
-    keep_for_inspection ~static_prefix ~kept objs;
+    keep_for_inspection ~static_prefix ~own ~kept objs;
     raise (Error (loc, error))
   in
   match read_reply link_file, read_reply failure_file, status with
   | Some (msg : string), _, _ -> failed loc (Static_link_failed msg)
   | None, Some ((rloc, msg) : Static_report.failure), _ ->
+      let rloc = if rloc = Location.none then loc else rloc in
       failed rloc (Static_program_reported msg)
   | None, None, 0 ->
       (match read_reply holes_file with
@@ -179,13 +240,17 @@ let compile_time_code ~native ~run_time ~write i
   in
   { obj with code }, static
 
-let emit_macros_object mo i (prog : Lambda.program) =
+let temporary_macros_object mo =
   let file = mo.prefix ^ ".cmo" in
   let temp, oc =
     Filename.open_temp_file ~mode:[Open_binary] ~perms:0o666
       ~temp_dir:(Filename.dirname file) (Filename.basename file) ".tmp"
   in
   mo.written <- Some temp;
+  oc
+
+let emit_macros_object mo i (prog : Lambda.program) =
+  let oc = temporary_macros_object mo in
   Misc.try_finally ~always:(fun () -> close_out oc)
     (fun () ->
        Emit_cmo.to_channel oc
@@ -193,35 +258,57 @@ let emit_macros_object mo i (prog : Lambda.program) =
          ~prefix:mo.prefix ~required_globals:prog.required_globals
          prog.code)
 
-let run_compile_time_code i (static : Lambda.program) =
+let copy_macros_object mo file =
+  let oc = temporary_macros_object mo in
+  Misc.try_finally ~always:(fun () -> close_out oc)
+    (fun () ->
+       output_string oc (In_channel.with_open_bin file In_channel.input_all))
+
+let run_compile_time_code mo ~write i (obj : Lambda.program)
+      (static : Lambda.program) =
   let source_file = Unit_info.human_source_file i.target in
   let loc = Location.in_file source_file in
   let prefix = Unit_info.prefix i.target in
   Profile.(record ~accumulate:true generate)
     (fun () ->
        with_run_directory prefix @@ fun static_prefix ->
+       let object_prefix =
+         Filename.concat (Filename.dirname static_prefix)
+           (Filename.basename mo.prefix)
+       in
+       let own = object_prefix ^ ".cmo" in
+       Emit_cmo.to_cmo ~source_file ~prefix:object_prefix
+         ~required_globals:obj.required_globals obj.code;
        Emit_cmo.to_cmo ~source_file ~prefix:static_prefix
          ~required_globals:static.required_globals static.code;
-       let objs = static_objfiles ~static_prefix in
-       run_static_program ~loc ~static_prefix ~kept:(prefix ^ "$static")
-         objs)
+       let objs = static_objfiles ~loc ~static_prefix ~own in
+       let holes =
+         run_static_program ~loc ~static_prefix ~own
+           ~kept:(prefix ^ "$static") objs
+       in
+       if write then copy_macros_object mo own;
+       holes)
     ()
 
 let implementation ~native macros_object i typed ~fallback ~finish =
+  let compile_time_part =
+    Translmod.has_compile_time_part typed.Typedtree.structure in
   let has_object =
-    Translmod.has_compile_time_part typed.Typedtree.structure
+    compile_time_part
     || Mtype.has_macro_components ~expand_aliases:false
          typed.Typedtree.structure.str_final_env
          (Types.Mty_signature typed.Typedtree.signature)
   in
-  if Env.get_unit_has_top_level_splice () then begin
+  let run = Env.get_unit_has_top_level_splice () || compile_time_part in
+  if run then begin
     match
       compile_time_code ~native ~run_time:true ~write:has_object i typed
     with
     | _, None -> assert false
     | obj, Some (static, run_time) ->
-        if has_object then emit_macros_object macros_object i obj;
-        let holes = run_compile_time_code i static in
+        let holes =
+          run_compile_time_code macros_object ~write:has_object i obj static
+        in
         ignore
           (print_if i.ppf_dump Clflags.dump_holes
              (fun ppf lam ->
@@ -256,6 +343,9 @@ let describe_status status =
   else Printf.sprintf "exited with code %i" status
 
 let report_error loc = function
+  | Not_a_bytecode_object file ->
+      Location.errorf ~loc "%a is not a bytecode object file."
+        Style.inline_code file
   | Static_runner_not_found file ->
       Location.errorf ~loc
         "Cannot find %a,@ the static-program runner built with the \
@@ -264,12 +354,18 @@ let report_error loc = function
   | Static_link_failed msg ->
       Location.errorf ~loc
         "Linking this unit's compile-time part failed:@ %s" msg
+  | Macro_object_not_found { file; unit_name } ->
+      Location.errorf ~loc
+        "Cannot find %a, which holds the compile-time definitions of %a."
+        Style.inline_code file Style.inline_code unit_name
   | Static_program_failed { base; status } ->
       Location.errorf ~loc
         "Compile-time evaluation failed:@ the static program %s.@ \
-         Its object %a and object list %a@ were kept for inspection."
+         Its object %a,@ the compile-time object of the unit %a@ \
+         and the object list %a@ were kept for inspection."
         (describe_status status)
         Style.inline_code (base ^ ".cmo")
+        Style.inline_code (base ^ "-macros.cmo")
         Style.inline_code (base ^ ".objs")
   | Static_program_no_holes { base } ->
       Location.errorf ~loc
@@ -277,10 +373,12 @@ let report_error loc = function
          was complete.\
        @ The static program exited with status 0 before writing it;\
        @ compile-time code calling %a would do this.\
-       @ Its object %a and object list %a\
+       @ Its object %a,@ the compile-time object of the unit %a\
+       @ and the object list %a\
        @ were kept for inspection."
         Style.inline_code "exit"
         Style.inline_code (base ^ ".cmo")
+        Style.inline_code (base ^ "-macros.cmo")
         Style.inline_code (base ^ ".objs")
   | Static_program_reported msg ->
       Location.errorf ~loc "%s" msg

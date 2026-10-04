@@ -1,0 +1,8 @@
+(let
+  (k =[int] (+ 20 1)
+   x =a 0
+   m =[int] k
+   M = (makeblock 0 m)
+   twice =[int] (+ k k))
+  (setglobal Dump_rawmacros_object$macros!
+    (makeblock 0 k x M twice (makeblock 0 k x m M twice))))

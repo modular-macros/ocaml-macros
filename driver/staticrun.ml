@@ -40,18 +40,28 @@ let () =
         with Sys_error msg -> report link_file msg
       in
       Dynlink.allow_unsafe_modules true;
-      List.iter
-        (fun f ->
-           try Dynlink.loadfile f with
-           | Dynlink.Error (Dynlink.Unavailable_unit g)
-           | Dynlink.Error
-               (Dynlink.Linking_error (_, Dynlink.Undefined_global g)) ->
-               report link_file
-                 (Printf.sprintf "%s referenced from %s" g
-                    (unit_of_object f))
-           | Dynlink.Error e -> report link_file (Dynlink.error_message e)
-           | Sys_error msg -> report link_file msg)
-        objects
+      let rec load = function
+        | [] -> ()
+        | f :: rest ->
+            begin try Dynlink.loadfile f with
+            | Dynlink.Error (Dynlink.Unavailable_unit g)
+            | Dynlink.Error
+                (Dynlink.Linking_error (_, Dynlink.Undefined_global g)) ->
+                report link_file
+                  (Printf.sprintf "%s referenced from %s" g
+                     (unit_of_object f))
+            | Dynlink.Error (Dynlink.Library's_module_initializers_failed exn)
+              when List.compare_length_with rest 1 = 0 ->
+                ignore
+                  (Static_report.run Location.none
+                     "the compile-time part of this unit"
+                     (fun () -> raise exn))
+            | Dynlink.Error e -> report link_file (Dynlink.error_message e)
+            | Sys_error msg -> report link_file msg
+            end;
+            load rest
+      in
+      load objects
   | _ ->
       prerr_endline
         "usage: staticrun <objects-file> <link-error-file> <failure-file> \

@@ -542,6 +542,16 @@ let check_static_quotes ~ctx ~scopes vb =
   | None -> ()
   | Some id -> raise (Error (vb.vb_loc, Static_quotes_local id))
 
+let rebind_fields ~scopes ~loc ~block ids fields next =
+  let rec go pos fields = function
+    | [] -> next fields
+    | id :: ids ->
+        Llet (Alias, Pgenval, id,
+              Lprim (Pfield (pos, Pointer, Mutable), [Lvar block],
+                     of_location ~scopes loc),
+              go (pos + 1) (id :: fields) ids)
+  in
+  go 0 fields ids
 let binds_at_compile_time ?expand_aliases (me : Typedtree.module_expr) =
   Mtype.has_macro_components ?expand_aliases me.mod_env me.mod_type
   || Typemod.has_compile_time_bindings ?expand_aliases me
@@ -666,14 +676,22 @@ and transl_apply ~ctx ~scopes ~loc ~cc mod_env funct translated_arg =
        ap_inlined=inlined_attribute;
        ap_specialised=Default_specialise})
 
-and transl_struct ~ctx ~scopes loc fields cc rootpath
+and is_literal_structure me =
+  match me.mod_desc with
+  | Tmod_structure _ -> true
+  | Tmod_constraint (me, _, _, _) -> is_literal_structure me
+  | _ -> false
+
+and transl_struct ?cont ~ctx ~scopes loc fields cc rootpath
       {str_final_env; str_items; _} =
-  transl_structure ~ctx ~scopes loc fields cc rootpath str_final_env str_items
+  transl_structure ?cont ~ctx ~scopes loc fields cc rootpath str_final_env
+    str_items
 
 (* The function  transl_structure is called by  the bytecode compiler.
    Some effort is made to compile in top to bottom order, in order to display
    warning by increasing locations. *)
-and transl_structure ~ctx ~scopes loc fields cc rootpath final_env = function
+and transl_structure ?cont ~ctx ~scopes loc fields cc rootpath final_env =
+  function
     [] ->
       let body =
         match cc with
@@ -714,18 +732,34 @@ and transl_structure ~ctx ~scopes loc fields cc rootpath final_env = function
       (* This debugging event provides information regarding the structure
          items. It is ignored by the OCaml debugger but is used by
          Js_of_ocaml to preserve variable names. *)
-      if !Clflags.debug && not !Clflags.native_code then
-        Levent(body,
-               {lev_loc = loc;
-                lev_kind = Lev_pseudo;
-                lev_repr = None;
-                lev_env = final_env})
-      else
-        body
+      let body =
+        if !Clflags.debug && not !Clflags.native_code then
+          Levent(body,
+                 {lev_loc = loc;
+                  lev_kind = Lev_pseudo;
+                  lev_repr = None;
+                  lev_env = final_env})
+        else
+          body
+      in
+      (match cont with Some k -> k body | None -> body)
   | item :: rem ->
       transl_struct_item ~ctx ~scopes fields rootpath item
         (fun fields ->
-           transl_structure ~ctx ~scopes loc fields cc rootpath final_env rem)
+           transl_structure ?cont ~ctx ~scopes loc fields cc rootpath final_env
+             rem)
+
+and transl_module_hoisted ~ctx ~scopes cc rootpath me k =
+  match me.mod_desc with
+  | Tmod_structure str ->
+      transl_struct ~cont:k ~ctx ~scopes Loc_unknown [] cc rootpath str
+  | Tmod_constraint (me', _, _, ccarg) ->
+      let cc =
+        compile_time_coercion ~ctx me'.mod_env me'.mod_type
+          (compose_coercions cc ccarg)
+      in
+      transl_module_hoisted ~ctx ~scopes cc rootpath me' k
+  | _ -> k (transl_module ~ctx ~scopes cc rootpath me)
 
 and transl_struct_item ~ctx ~scopes fields rootpath item next =
   if in_compile_world ctx && not (item_binds_at_compile_time item) then
@@ -774,6 +808,27 @@ and transl_struct_item ~ctx ~scopes fields rootpath item next =
           ext.tyexn_constructor in
       let body = next (id::fields) in
       Llet(Strict, Pgenval, id, lam, body)
+  | Tstr_module ({mb_presence=Mp_present} as mb)
+    when in_compile_world ctx && is_literal_structure mb.mb_expr ->
+      let id = mb.mb_id in
+      let subscopes = match id with
+        | None -> scopes
+        | Some id -> enter_module_definition ~scopes id in
+      transl_module_hoisted ~ctx ~scopes:subscopes Tcoerce_none
+        (Option.bind id (field_path rootpath)) mb.mb_expr
+        (fun block ->
+           let block =
+             if Mtype.has_macro_components mb.mb_expr.mod_env
+                  mb.mb_expr.mod_type
+             then block
+             else Lconst const_unit
+           in
+           let body = next (cons_opt id fields) in
+           match id with
+           | None ->
+               Lsequence (Lprim (Pignore, [block],
+                                 of_location ~scopes mb.mb_name.loc), body)
+           | Some id -> Llet (Strict, Pgenval, id, block, body))
   | Tstr_module ({mb_presence=Mp_present} as mb) ->
       let id = mb.mb_id in
       (* Translate module first *)
@@ -810,8 +865,8 @@ and transl_struct_item ~ctx ~scopes fields rootpath item next =
             match id with
             | None -> transl_module ~ctx ~scopes Tcoerce_none None modl
             | Some id ->
-                transl_module
-                  ~ctx ~scopes:(enter_module_definition ~scopes id)
+                transl_module ~ctx
+                  ~scopes:(enter_module_definition ~scopes id)
                   Tcoerce_none (field_path rootpath id) modl
           ) bindings body
       in
@@ -824,21 +879,22 @@ and transl_struct_item ~ctx ~scopes fields rootpath item next =
       let ids = bound_value_identifiers incl.incl_type in
       let modl = incl.incl_mod in
       let mid = Ident.create_local "include" in
-      let rec rebind_idents pos newfields = function
-          [] ->
-            next newfields
-        | id :: ids ->
-            let body =
-              rebind_idents (pos + 1) (id :: newfields) ids
-            in
-            Llet(Alias, Pgenval, id,
-                 Lprim(Pfield (pos, Pointer, Mutable),
-                       [Lvar mid], of_location ~scopes incl.incl_loc), body)
+      let rebind_idents fields ids =
+        rebind_fields ~scopes ~loc:incl.incl_loc ~block:mid ids fields next
       in
-      let body = rebind_idents 0 fields ids in
-      Llet(pure_module modl, Pgenval, mid,
-           transl_module ~ctx ~scopes Tcoerce_none None modl, body)
-
+      if in_compile_world ctx then
+        transl_module_hoisted ~ctx ~scopes Tcoerce_none None modl
+          (fun block ->
+             if Mtype.has_macro_components modl.mod_env
+                  (Mty_signature incl.incl_type)
+             then Llet (Strict, Pgenval, mid, block, rebind_idents fields ids)
+             else
+               Lsequence (Lprim (Pignore, [block], Loc_unknown),
+                          dummy_slots ids next fields))
+      else
+        Llet(pure_module modl, Pgenval, mid,
+             transl_module ~ctx ~scopes Tcoerce_none None modl,
+             rebind_idents fields ids)
   | Tstr_open od ->
       let pure = pure_module od.open_expr in
       (* this optimization shouldn't be needed because Simplif would
@@ -851,19 +907,24 @@ and transl_struct_item ~ctx ~scopes fields rootpath item next =
       | _ ->
           let ids = bound_value_identifiers od.open_bound_items in
           let mid = Ident.create_local "open" in
-          let rec rebind_idents pos newfields = function
-              [] -> next newfields
-            | id :: ids ->
-                let body =
-                  rebind_idents (pos + 1) (id :: newfields) ids
-                in
-                Llet(Alias, Pgenval, id,
-                     Lprim(Pfield (pos, Pointer, Mutable), [Lvar mid],
-                           of_location ~scopes od.open_loc), body)
+          let rebind_idents fields ids =
+            rebind_fields ~scopes ~loc:od.open_loc ~block:mid ids fields next
           in
-          let body = rebind_idents 0 fields ids in
-          Llet(pure, Pgenval, mid,
-               transl_module ~ctx ~scopes Tcoerce_none None od.open_expr, body)
+          if in_compile_world ctx then
+            transl_module_hoisted ~ctx ~scopes Tcoerce_none None od.open_expr
+              (fun block ->
+                 if Mtype.has_macro_components od.open_expr.mod_env
+                      (Mty_signature od.open_bound_items)
+                 then
+                   Llet (Strict, Pgenval, mid, block,
+                         rebind_idents fields ids)
+                 else
+                   Lsequence (Lprim (Pignore, [block], Loc_unknown),
+                              dummy_slots ids next fields))
+          else
+            Llet(pure, Pgenval, mid,
+                 transl_module ~ctx ~scopes Tcoerce_none None od.open_expr,
+                 rebind_idents fields ids)
       end
   | Tstr_modtype _
   | Tstr_class_type _
@@ -1600,6 +1661,32 @@ let call_static_support m args =
            ap_inlined = Default_inline;
            ap_specialised = Default_specialise }
 
+let enclosing_bindings marker lam =
+  let rec find lam =
+    match lam with
+    | Lvar id when Ident.same id marker -> Some []
+    | Llet (_, _, id, def, body) ->
+        begin match find body with
+        | Some ids -> Some (id :: ids)
+        | None -> find def
+        end
+    | Lletrec (bindings, body) ->
+        Option.map (fun ids -> List.map (fun b -> b.id) bindings @ ids)
+          (find body)
+    | Lstaticcatch (body, (_, params), handler) ->
+        begin match find handler with
+        | Some ids -> Some (List.map fst params @ ids)
+        | None -> find body
+        end
+    | Lfunction _ -> None
+    | _ ->
+        let found = ref None in
+        let visit lam = if Option.is_none !found then found := find lam in
+        shallow_iter ~tail:visit ~non_tail:visit lam;
+        !found
+  in
+  Option.value (find lam) ~default:[]
+
 let transl_compile_time_code ?(native = false) ?(run_time = true)
     module_name (str, cc) ~source_file =
   Translprim.clear_used_primitives ();
@@ -1612,37 +1699,61 @@ let transl_compile_time_code ?(native = false) ?(run_time = true)
        Lambda.thunk (Ident.create_local "*report*") body]
   in
   let ctx = initial_context () in
-  let compile_time_object =
+  let scope = Ident.create_local "*scope*" in
+  let size = module_block_size (bound_value_identifiers str.str_type) cc in
+  let object_code =
     protect_refs [R (Clflags.native_code, false)] @@ fun () ->
-    let code =
-      in_world ctx Compile_world @@ fun ctx ->
-        let cc = unit_compile_time_coercion ~ctx str cc in
-        Lprim (Psetglobal (macros_global module_name),
-               [transl_struct ~ctx ~scopes Loc_unknown [] cc
-                  (Some (Path.Pident module_id)) str],
-               Loc_unknown)
-    in
+    in_world ctx Compile_world @@ fun ctx ->
+      let compile_time_cc = unit_compile_time_coercion ~ctx str cc in
+      let uncoerced =
+        match cc, compile_time_cc with
+        | Tcoerce_none, _ -> false
+        | _, Tcoerce_none -> true
+        | _, _ -> false
+      in
+      transl_struct ~ctx ~scopes Loc_unknown [] compile_time_cc
+        (Some (Path.Pident module_id)) str
+        ~cont:(fun macros_block ->
+          let set fields =
+            Lprim (Psetglobal (macros_global module_name),
+                   [Lprim (Pmakeblock (0, Immutable, None),
+                           fields @ [ Lvar scope ], Loc_unknown)],
+                   Loc_unknown)
+          in
+          if uncoerced then set (List.init size (fun _ -> lambda_unit))
+          else
+            match macros_block with
+            | Lprim (Pmakeblock (0, Immutable, _), fields, _)
+              when List.compare_length_with fields size = 0 ->
+                set fields
+            | _ ->
+                let block = Ident.create_local "*macros*" in
+                Llet (Strict, Pgenval, block, macros_block,
+                      set (List.init size (fun i ->
+                             Lprim (Pfield (i, Pointer, Immutable),
+                                    [Lvar block], Loc_unknown)))))
+  in
+  let object_required_globals =
+    required_globals ~flambda:false Compile_time_object object_code in
+  let exported = enclosing_bindings scope object_code in
+  let compile_time_object =
     { module_ident = macros_global module_name;
-      main_module_block_size =
-        module_block_size (bound_value_identifiers str.str_type) cc;
-      required_globals =
-        required_globals ~flambda:false Compile_time_object code;
-      code }
+      main_module_block_size = size + 1;
+      required_globals = object_required_globals;
+      code =
+        Lambda.subst (fun _ _ env -> env)
+          (Ident.Map.singleton scope
+             (Lprim (Pmakeblock (0, Immutable, None),
+                     List.map (fun id -> Lvar id) exported, Loc_unknown)))
+          object_code }
   in
   if not run_time then compile_time_object, None
   else begin
     let pending_splices = ref [] in
     let splice_thunk ctx spl_exp =
       protect_refs [R (Clflags.native_code, false)] @@ fun () ->
+      in_world ctx Compile_world @@ fun ctx ->
       Translcore.check_no_objects spl_exp;
-      let check_ident iter e =
-        match e.exp_desc with
-        | Texp_ident (_, _, desc) when desc.val_macro = Static ->
-            Misc.fatal_error "static bindings in splices: not implemented"
-        | _ -> Tast_iterator.default_iterator.expr iter e
-      in
-      check_ident { Tast_iterator.default_iterator with expr = check_ident }
-        spl_exp;
       let roots = Translcore.quoted_variables ~ctx ~scopes spl_exp in
       let originals, fresh_vars, code =
         Translquote.transl_close_function Location.none roots
@@ -1689,6 +1800,21 @@ let transl_compile_time_code ?(native = false) ?(run_time = true)
                    [Lprim (Pmakeblock (0, Immutable, None),
                            [Lconst const_unit], Loc_unknown)],
                    Loc_unknown)))
+    in
+    let code =
+      let block = Ident.create_local "*scope*" in
+      Llet (Strict, Pgenval, block,
+            Lprim (Pfield (size, Pointer, Immutable),
+                   [Lprim (Pgetglobal (macros_global module_name), [],
+                           Loc_unknown)],
+                   Loc_unknown),
+            List.fold_right
+              (fun (i, id) body ->
+                 Llet (Alias, Pgenval, id,
+                       Lprim (Pfield (i, Pointer, Immutable),
+                              [Lvar block], Loc_unknown),
+                       body))
+              (List.mapi (fun i id -> (i, id)) exported) code)
     in
     let code =
       static_report (Location.in_file source_file)
