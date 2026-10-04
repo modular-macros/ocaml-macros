@@ -14,9 +14,11 @@
 (**************************************************************************)
 
 val build_static_program :
-  Compile_common.info -> Typedtree.implementation -> Lambda.program
+  native:bool -> Compile_common.info -> Typedtree.implementation ->
+  Lambda.program
 
 val implementation :
+  native:bool ->
   Compile_common.info ->
   Typedtree.implementation ->
   fallback:(unit -> unit) ->

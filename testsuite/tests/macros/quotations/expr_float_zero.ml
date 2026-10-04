@@ -1,5 +1,9 @@
 (* TEST
- bytecode;
+ {
+   bytecode;
+ }{
+   native;
+ }
 *)
 
 (* Expr.float lifts negative zero exactly. *)

@@ -22,6 +22,7 @@ open Lambda
 val transl_implementation:
       string -> structure * module_coercion -> Lambda.program
 val transl_static_program:
+      ?native:bool ->
       string -> structure * module_coercion ->
       source_file:string ->
       Lambda.program * Lambda.program

@@ -832,86 +832,6 @@ let transl_implementation ~ctx module_name (str, cc) =
   in
   { implementation with code }
 
-let call_static_support m args =
-  let unit = Lprim (Pgetglobal (Ident.create_persistent m), [], Loc_unknown) in
-  Lapply { ap_func = Lprim (Pfield (0, Pointer, Immutable), [unit],
-                            Loc_unknown);
-           ap_args = args;
-           ap_loc = Loc_unknown;
-           ap_tailcall = Default_tailcall;
-           ap_inlined = Default_inline;
-           ap_specialised = Default_specialise }
-
-let transl_static_program module_name (str, cc) ~source_file =
-  let module_id = Ident.create_persistent module_name in
-  let scopes = enter_module_definition ~scopes:empty_scopes module_id in
-  let ctx = initial_context () in
-  let static_report loc what body =
-    call_static_support "Static_report"
-      [Translquote.const (loc : Location.t);
-       Translquote.const what;
-       Lambda.thunk (Ident.create_local "*report*") body]
-  in
-  let pending_splices = ref [] in
-  let splice_thunk ctx spl_exp =
-    Translcore.check_no_objects spl_exp;
-    let roots = Translcore.quoted_variables ~ctx ~scopes spl_exp in
-    let originals, fresh_vars, code =
-      Translquote.transl_close_function Location.none roots
-        (fun closing ->
-           Translcore.transl_exp ~ctx:{ ctx with closing } ~scopes spl_exp)
-    in
-    let code = static_report spl_exp.exp_loc "this splice" code in
-    let h = Ident.create_local "*splice*" in
-    let params, sp_code =
-      match fresh_vars with
-      | [] ->
-          [ (Ident.create_local "*unit*", Pgenval) ],
-          Lapply { ap_func = Lvar h; ap_args = [ lambda_unit ];
-                   ap_loc = Loc_unknown; ap_tailcall = Default_tailcall;
-                   ap_inlined = Default_inline;
-                   ap_specialised = Default_specialise }
-      | _ -> List.map (fun v -> (v, Pgenval)) fresh_vars, Lvar h
-    in
-    let fn =
-      lfunction ~kind:Curried ~params ~return:Pgenval ~body:code
-        ~attr:default_function_attribute ~loc:Loc_unknown
-    in
-    pending_splices := (spl_exp.exp_loc, h, fn) :: !pending_splices;
-    { sp_code; sp_args = originals; sp_loc = Loc_unknown }
-  in
-  let run_time =
-    transl_implementation ~ctx:{ ctx with splice_source = Some splice_thunk }
-      module_name (str, cc)
-  in
-  let emit =
-    let position ((loc : Location.t), _, _) = loc.loc_start.pos_cnum in
-    List.fold_right
-      (fun (_, h, code) body -> Llet (Strict, Pgenval, h, code, body))
-      (List.stable_sort (fun f f' -> Int.compare (position f) (position f'))
-         (List.rev !pending_splices))
-      (call_static_support "Static_holes"
-         [Translquote.quote_module_holes run_time.code])
-  in
-  let static_id = Ident.create_persistent (module_name ^ "$static") in
-  let code =
-    Lsequence
-      (emit,
-       Lprim (Psetglobal static_id,
-              [Lprim (Pmakeblock (0, Immutable, None),
-                      [Lconst const_unit], Loc_unknown)],
-              Loc_unknown))
-  in
-  let code =
-    static_report (Location.in_file source_file)
-      "the compile-time part of this unit" code
-  in
-  { module_ident = static_id;
-    main_module_block_size = 1;
-    required_globals = required_globals ~flambda:false Static_program code;
-    code },
-  run_time
-
 (* Build the list of value identifiers defined by a toplevel structure
    (excluding primitive declarations). *)
 
@@ -1070,8 +990,36 @@ let field_of_str loc str =
         apply_coercion loc Alias cc lam
     | _ -> apply_coercion loc Strict cc (Lvar ids.(pos))
 
+let hole_variables = ref Ident.Map.empty
+
 let lambda_subst subst lam =
-  Lambda.subst (fun _ _ env -> env) subst lam
+  let hole_variable id =
+    match Ident.Map.find_opt id !hole_variables with
+    | Some v -> v
+    | None ->
+        let v = Ident.rename id in
+        hole_variables := Ident.Map.add id v !hole_variables;
+        v
+  in
+  let rec bind_at_holes lam =
+    match lam with
+    | Lsplice sp ->
+        let fields = ref [] in
+        let arg id =
+          match Ident.Map.find_opt id subst with
+          | None -> id
+          | Some field ->
+              let v = hole_variable id in
+              fields := (v, field) :: !fields;
+              v
+        in
+        let hole = Lsplice { sp with sp_args = List.map arg sp.sp_args } in
+        List.fold_left
+          (fun body (v, field) -> Llet (Strict, Pgenval, v, field, body))
+          hole !fields
+    | _ -> Lambda.shallow_map bind_at_holes lam
+  in
+  Lambda.subst (fun _ _ env -> env) subst (bind_at_holes lam)
 
 let transl_store_structure ~ctx ~scopes glob map prims aliases str =
   let rec transl_store ~scopes rootpath subst cont = function
@@ -1137,7 +1085,11 @@ let transl_store_structure ~ctx ~scopes glob map prims aliases str =
               transl_store ~scopes rootpath subst cont rem
             )
         | Tstr_module{mb_id=Some id;mb_loc=loc;mb_presence=Mp_present;
-                      mb_expr={mod_desc = Tmod_structure str}} ->
+                      mb_expr={mod_desc = Tmod_structure str}}
+        | Tstr_module{mb_id=Some id;mb_loc=loc;mb_presence=Mp_present;
+                      mb_expr={mod_desc = Tmod_constraint (
+                          {mod_desc = Tmod_structure str}, _, _,
+                          Tcoerce_none)}} ->
             let loc = of_location ~scopes loc in
             let lam =
               transl_store
@@ -1479,6 +1431,7 @@ let transl_store_phrases ~ctx module_name str =
 let transl_store_implementation ~ctx module_name (str, restr) =
   let s = !transl_store_subst in
   transl_store_subst := Ident.Map.empty;
+  hole_variables := Ident.Map.empty;
   let module_ident = Ident.create_persistent module_name in
   let scopes = enter_module_definition ~scopes:empty_scopes module_ident in
   let (i, code) =
@@ -1491,6 +1444,91 @@ let transl_store_implementation ~ctx module_name (str, restr) =
        the type with the flambda version *)
     module_ident;
     required_globals = required_globals ~flambda:true Run_time_object code }
+
+let call_static_support m args =
+  let unit = Lprim (Pgetglobal (Ident.create_persistent m), [], Loc_unknown) in
+  Lapply { ap_func = Lprim (Pfield (0, Pointer, Immutable), [unit],
+                            Loc_unknown);
+           ap_args = args;
+           ap_loc = Loc_unknown;
+           ap_tailcall = Default_tailcall;
+           ap_inlined = Default_inline;
+           ap_specialised = Default_specialise }
+
+let transl_static_program ?(native = false) module_name (str, cc)
+    ~source_file =
+  let module_id = Ident.create_persistent module_name in
+  let scopes = enter_module_definition ~scopes:empty_scopes module_id in
+  let static_report loc what body =
+    call_static_support "Static_report"
+      [Translquote.const (loc : Location.t);
+       Translquote.const what;
+       Lambda.thunk (Ident.create_local "*report*") body]
+  in
+  let ctx = initial_context () in
+  let pending_splices = ref [] in
+  let splice_thunk ctx spl_exp =
+    protect_refs [R (Clflags.native_code, false)] @@ fun () ->
+    Translcore.check_no_objects spl_exp;
+    let roots = Translcore.quoted_variables ~ctx ~scopes spl_exp in
+    let originals, fresh_vars, code =
+      Translquote.transl_close_function Location.none roots
+        (fun closing ->
+           Translcore.transl_exp ~ctx:{ ctx with closing } ~scopes spl_exp)
+    in
+    let code = static_report spl_exp.exp_loc "this splice" code in
+    let h = Ident.create_local "*splice*" in
+    let params, sp_code =
+      match fresh_vars with
+      | [] ->
+          [ (Ident.create_local "*unit*", Pgenval) ],
+          Lapply { ap_func = Lvar h; ap_args = [ lambda_unit ];
+                   ap_loc = Loc_unknown; ap_tailcall = Default_tailcall;
+                   ap_inlined = Default_inline;
+                   ap_specialised = Default_specialise }
+      | _ -> List.map (fun v -> (v, Pgenval)) fresh_vars, Lvar h
+    in
+    let fn =
+      lfunction ~kind:Curried ~params ~return:Pgenval ~body:code
+        ~attr:default_function_attribute ~loc:Loc_unknown
+    in
+    pending_splices := (spl_exp.exp_loc, h, fn) :: !pending_splices;
+    { sp_code; sp_args = originals; sp_loc = Loc_unknown }
+  in
+  let run_time =
+    let ctx = { ctx with splice_source = Some splice_thunk } in
+    if not native then transl_implementation ~ctx module_name (str, cc)
+    else if Config.flambda then
+      transl_implementation_flambda ~ctx module_name (str, cc)
+    else transl_store_implementation ~ctx module_name (str, cc)
+  in
+  let emit =
+    let position ((loc : Location.t), _, _) = loc.loc_start.pos_cnum in
+    List.fold_right
+      (fun (_, h, code) body -> Llet (Strict, Pgenval, h, code, body))
+      (List.stable_sort (fun f f' -> Int.compare (position f) (position f'))
+         (List.rev !pending_splices))
+      (call_static_support "Static_holes"
+         [Translquote.quote_module_holes run_time.code])
+  in
+  let static_id = Ident.create_persistent (module_name ^ "$static") in
+  let code =
+    Lsequence
+      (emit,
+       Lprim (Psetglobal static_id,
+              [Lprim (Pmakeblock (0, Immutable, None),
+                      [Lconst const_unit], Loc_unknown)],
+              Loc_unknown))
+  in
+  let code =
+    static_report (Location.in_file source_file)
+      "the compile-time part of this unit" code
+  in
+  { module_ident = static_id;
+    main_module_block_size = 1;
+    required_globals = required_globals ~flambda:false Static_program code;
+    code },
+  run_time
 
 (* Compile a toplevel phrase *)
 
@@ -1830,6 +1868,7 @@ let () =
 let reset () =
   primitive_declarations := [];
   transl_store_subst := Ident.Map.empty;
+  hole_variables := Ident.Map.empty;
   aliased_idents := Ident.empty;
   Env.reset_required_globals ();
   Translprim.clear_used_primitives ()

@@ -1,5 +1,9 @@
 (* TEST
- bytecode;
+ {
+   bytecode;
+ }{
+   native;
+ }
 *)
 
 (* The builders var and letrec of CamlinternalLam make a recursive

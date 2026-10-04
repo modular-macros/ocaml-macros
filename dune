@@ -147,7 +147,9 @@
  (name ocamloptcomp)
  (wrapped false)
  (flags (:standard -principal -nostdlib))
- (libraries stdlib ocamlcommon ocamlmiddleend)
+ ; ocamlbytecomp, for the Static_link of Optcompile: the static program
+ ; of a unit with top-level splices is bytecode.
+ (libraries stdlib ocamlcommon ocamlbytecomp ocamlmiddleend)
  (modules_without_implementation x86_ast emitenv branch_relaxation_intf)
  (modules
    ;; asmcomp/
@@ -196,7 +198,8 @@
  (name optmain)
  (modes byte)
  (flags (:standard -principal -nostdlib))
- (libraries ocamloptcomp ocamlmiddleend ocamlcommon runtime stdlib)
+ (libraries ocamloptcomp ocamlmiddleend ocamlbytecomp ocamlcommon runtime
+   stdlib)
  (modules optmain))
 
 (rule

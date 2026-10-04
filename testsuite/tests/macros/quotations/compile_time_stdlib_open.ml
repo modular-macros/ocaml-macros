@@ -1,6 +1,10 @@
 (* TEST
  flags = "-open Stdlib.List";
- bytecode;
+ {
+   bytecode;
+ }{
+   native;
+ }
 *)
 
 (* A module of the standard library opened on the command line serves

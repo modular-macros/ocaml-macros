@@ -1,9 +1,17 @@
 (* TEST
- setup-ocamlc.byte-build-env;
- ocamlc.byte;
- check-ocamlc.byte-output;
- run;
- check-program-output;
+ {
+   setup-ocamlc.byte-build-env;
+   ocamlc.byte;
+   check-ocamlc.byte-output;
+   run;
+   check-program-output;
+ }{
+   setup-ocamlopt.byte-build-env;
+   ocamlopt.byte;
+   check-ocamlopt.byte-output;
+   run;
+   check-program-output;
+ }
 *)
 
 (* A match case that the pattern-matching compiler finds unused is dead

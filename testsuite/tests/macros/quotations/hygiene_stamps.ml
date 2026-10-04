@@ -1,6 +1,10 @@
 (* TEST
  flags = "-w -unused-var";
- bytecode;
+ {
+   bytecode;
+ }{
+   native;
+ }
 *)
 
 (* A binder that is renamed when its quotation is evaluated never
@@ -8,8 +12,8 @@
    mentions: renamed binders have negative stamps.  The splice evaluates
    quotations until a renamed binder would reach the stamp of [x], were
    the stamps to count upwards, and the variable would then be
-   captured.  The test reads the stamp of [x] from the code that the
-   bytecode compiler builds for it. *)
+   captured.  The test reads the stamp of [x] from the code that a
+   quotation of it builds. *)
 
 let x = 7
 

@@ -1,0 +1,5 @@
+File "splice_chdir_failure.ml", lines 20-22, characters 4-55:
+20 | ....if not (Sys.file_exists "moved") then Sys.mkdir "moved" 0o755;
+21 |     Sys.chdir "moved";
+22 |     (failwith "after a change of directory" : int expr).
+Error: Compile-time evaluation of this splice raised Failure("after a change of directory").

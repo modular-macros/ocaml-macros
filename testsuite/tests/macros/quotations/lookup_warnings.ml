@@ -1,9 +1,16 @@
 (* TEST
  flags = "-w +A-70";
- setup-ocamlc.byte-build-env;
- compile_only = "true";
- ocamlc.byte;
- check-ocamlc.byte-output;
+ {
+   setup-ocamlc.byte-build-env;
+   compile_only = "true";
+   ocamlc.byte;
+   check-ocamlc.byte-output;
+ }{
+   setup-ocamlopt.byte-build-env;
+   compile_only = "true";
+   ocamlopt.byte;
+   check-ocamlopt.byte-output;
+ }
 *)
 
 (* The warnings of opens, under lookup by level: an open whose names are
