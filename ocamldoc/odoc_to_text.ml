@@ -346,7 +346,8 @@ class virtual to_text =
     method text_of_exception e =
       let s_name = Name.simple e.ex_name in
       let father = Name.father e.ex_name in
-      Format.fprintf Format.str_formatter "@[<hov 2>exception %s" s_name ;
+      Format.fprintf Format.str_formatter "@[<hov 2>exception %s"
+        (Exception.declared_name e) ;
       (match e.ex_args, e.ex_ret with
          Cstr_tuple [], None -> ()
        | Cstr_tuple [], Some r ->

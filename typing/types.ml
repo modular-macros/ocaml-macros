@@ -372,12 +372,16 @@ type extension_constructor =
     ext_args: constructor_arguments;
     ext_ret_type: type_expr option;
     ext_private: private_flag;
+    ext_static: bool;
     ext_loc: Location.t;
     ext_attributes: Parsetree.attributes;
     ext_uid: Uid.t;
   }
 
-and type_transparence =
+let ext_level_shift ext =
+  if ext.ext_static then -1 else 0
+
+type type_transparence =
     Type_public      (* unrestricted expansion *)
   | Type_new         (* "new" type *)
   | Type_private     (* private type *)

@@ -963,6 +963,7 @@ module Analyser =
                   xt_name = Name.concat current_module_name name ;
                   xt_args;
                   xt_ret = Option.map (Odoc_env.subst_type new_env) types_ext.ext_ret_type ;
+                  xt_static = types_ext.ext_static ;
                   xt_type_extension = new_te;
                   xt_alias = None ;
                   xt_loc = { loc_impl = None ; loc_inter = Some types_ext.Types.ext_loc} ;
@@ -1006,6 +1007,7 @@ module Analyser =
                 ex_info = comment_opt ;
                 ex_args;
                 ex_ret = Option.map (Odoc_env.subst_type env) types_ext.ext_ret_type ;
+                ex_static = types_ext.ext_static ;
                 ex_alias = None ;
                 ex_loc = { loc_impl = None ; loc_inter = Some sig_item_loc } ;
                 ex_code =

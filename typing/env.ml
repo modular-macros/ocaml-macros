@@ -637,6 +637,7 @@ and value_entry =
 and constructor_data =
   { cda_description : constructor_description;
     cda_address : address_lazy option;
+    cda_staging_level : int option;
     cda_shape: Shape.t; }
 
 and label_data = label_description
@@ -688,6 +689,7 @@ type lookup_error =
   | Unbound_value of Longident.t * unbound_value_hint
   | Level_mismatch of Longident.t * int * int * bool
   | Compile_time_only_unit of Path.t * string * int * bool
+  | Constructor_level_mismatch of Path.t * int * int * bool
   | Unbound_type of Longident.t
   | Unbound_constructor of Longident.t
   | Unbound_label of Longident.t
@@ -1494,6 +1496,24 @@ let find_constructor_address path env =
       get_constrs_address (NameMap.find s c.comp_constrs)
   | Papply _ | Pextra_ty _ -> raise Not_found
 
+let constructor_staging_level path env =
+  let cda =
+    match path with
+    | Pident id -> TycompTbl.find_same id env.constrs
+    | Pdot(p, s) ->
+        let c = find_structure_components p env in
+        List.find
+          (fun cda ->
+             match cda.cda_description.cstr_tag with
+             | Cstr_extension _ -> true
+             | _ -> false)
+          (NameMap.find s c.comp_constrs)
+    | Papply _ | Pextra_ty _ -> raise Not_found
+  in
+  match cda.cda_staging_level with
+  | Some level -> level
+  | None -> raise Not_found
+
 let find_hash_type path env =
   match path with
   | Pident id ->
@@ -2130,7 +2150,8 @@ let store_constructor ~check type_decl type_id cstr_id cstr env =
   { env with
     constrs =
       TycompTbl.add cstr_id
-        { cda_description = cstr; cda_address = None; cda_shape } env.constrs;
+        { cda_description = cstr; cda_address = None;
+          cda_staging_level = None; cda_shape } env.constrs;
   }
 
 let store_label ~check type_decl type_id lbl_id lbl env =
@@ -2230,6 +2251,7 @@ let store_extension ~check ~rebind id addr ext shape env =
   let cda =
     { cda_description = cstr;
       cda_address = Some addr;
+      cda_staging_level = Some (get_env_level env + ext_level_shift ext);
       cda_shape = shape }
   in
   Builtin_attributes.mark_alerts_used ext.ext_attributes;
@@ -2377,6 +2399,7 @@ let components_of_module_maker
                       let cda = {
                         cda_description = descr;
                         cda_address = None;
+                        cda_staging_level = None;
                         cda_shape }
                       in
                       c.comp_constrs <-
@@ -2412,11 +2435,14 @@ let components_of_module_maker
                 ext'
             in
             let addr = next_address () in
+            let addr = if ext.ext_static then compile_time addr else addr in
             let cda_shape =
               Shape.proj cm_shape (Shape.Item.extension_constructor id)
             in
             let cda =
-              { cda_description = descr; cda_address = Some addr; cda_shape }
+              { cda_description = descr; cda_address = Some addr;
+                cda_staging_level = Some (ext_level_shift ext);
+                cda_shape }
             in
             c.comp_constrs <- add_to_tbl (Ident.name id) cda c.comp_constrs
         | SigL_module(id, pres, md, _, _) ->
@@ -3346,6 +3372,27 @@ let check_value_unit ~errors ~loc env path vda =
       check_compile_time_only_unit ~errors ~loc env path
         ~own_level:(val_serving_level vda.vda_description)
 
+let constructor_serving_level path env =
+  let natural = constructor_staging_level path env in
+  match component_module path with
+  | Some p -> natural + component_shift env p natural
+  | None -> natural
+
+let check_constructor_level ~loc env path =
+  if not (Ident.is_predef (Path.head path)) then
+    match constructor_serving_level path env with
+    | bound ->
+        check_compile_time_only_unit ~loc env path
+          ~own_level:(constructor_staging_level path env);
+        let used = get_env_level env in
+        if bound <> used then
+          lookup_error loc env
+            (Constructor_level_mismatch
+               (path, bound, used, get_env_mode env = M_Q))
+    | exception Not_found ->
+        Misc.fatal_errorf "Env.check_constructor_level: no level for %s"
+          (Path.name path)
+
 let value_entry_level = function
   | Val_bound vda ->
       (match vda.vda_description.val_kind with
@@ -4230,6 +4277,21 @@ let extract_instance_variables env =
        | _ -> acc) None env []
 
 let report_lookup_error_doc loc env = function
+  | Constructor_level_mismatch (path, bound, used, in_quotation) ->
+      let hint ppf =
+        if used < bound then
+          Format_doc.fprintf ppf
+            "@ A constructor for compile-time code is declared with %a."
+            Style.inline_code "$"
+        else if in_quotation then
+          Format_doc.fprintf ppf
+            "@ The code a quotation builds runs in another program,@ \
+             which has no such constructor."
+      in
+      Location.errorf ~loc
+        "The constructor %a is declared %s,@ but this use is %s.%t"
+        Style.inline_code (Path.name path)
+        (describe_level bound) (describe_level used) hint
   | Compile_time_only_unit (path, unit, used, compile_time) ->
       let without ppf =
         if compile_time then

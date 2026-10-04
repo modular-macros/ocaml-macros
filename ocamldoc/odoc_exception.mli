@@ -15,10 +15,6 @@
 
 (** Representation and manipulation of exceptions. *)
 
-(** This module has an implementation although it declares only types.
-    This is because other modules use the let module construct to access it
-    so it is needed as a real module. *)
-
 module Name = Odoc_name
 
 type exception_alias = {
@@ -30,7 +26,10 @@ and t_exception = {
   mutable ex_info : Odoc_types.info option;
   ex_args : Odoc_type.constructor_args;
   ex_ret : Types.type_expr option;
+  ex_static : bool;
   ex_alias : exception_alias option;
   mutable ex_loc : Odoc_types.location;
   mutable ex_code : string option;
 }
+
+val declared_name : t_exception -> string

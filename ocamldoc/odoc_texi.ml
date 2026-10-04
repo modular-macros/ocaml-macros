@@ -744,7 +744,7 @@ class texi =
               (List.flatten
                  (List.map
                     (fun x ->
-                       (Raw ("  | " ^ (Name.simple x.xt_name))) ::
+                       (Raw ("  | " ^ (Extension.declared_name x))) ::
                          (Raw (self#string_of_type_args
                                  x.xt_args x.xt_ret)) ::
                          (match x.xt_alias with
@@ -772,7 +772,7 @@ class texi =
       let t =
         [ self#fixedblock
             ( [ Newline ; minus ; Raw "exception " ;
-                Raw (Name.simple e.ex_name) ;
+                Raw (Exception.declared_name e) ;
                 Raw (self#string_of_type_args e.ex_args e.ex_ret) ] @
               (match e.ex_alias with
               | None -> []

@@ -204,6 +204,7 @@ module Extension :
           xt_name : Name.t ;
           xt_args: Odoc_type.constructor_args;
           xt_ret: Types.type_expr option ; (** the optional return type of the extension *)
+          xt_static: bool ;
           xt_type_extension: t_type_extension ; (** the type extension containing this constructor *)
           xt_alias: extension_alias option ; (** [None] when the extension is not a rebind. *)
           mutable xt_loc: Odoc_types.location ;
@@ -224,6 +225,8 @@ module Extension :
     (** Access to the extensions in a group. *)
     val extension_constructors : t_type_extension -> t_extension_constructor list
 
+    val declared_name : t_extension_constructor -> string
+
   end
 
 (** Representation and manipulation of exceptions. *)
@@ -243,10 +246,13 @@ module Exception :
           mutable ex_info : info option ; (** Information found in the optional associated comment. *)
           ex_args : Odoc_type.constructor_args;
           ex_ret : Types.type_expr option ; (** The optional return type of the exception. *)
+          ex_static : bool ;
           ex_alias : exception_alias option ; (** [None] when the exception is not a rebind. *)
           mutable ex_loc : location ;
           mutable ex_code : string option ;
         }
+
+    val declared_name : t_exception -> string
   end
 
 (** Representation and manipulation of types.*)

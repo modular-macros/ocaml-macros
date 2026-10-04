@@ -27,6 +27,7 @@ and t_extension_constructor = {
   xt_name : Name.t;
   xt_args : Odoc_type.constructor_args;
   xt_ret : Types.type_expr option;
+  xt_static : bool;
   xt_type_extension : t_type_extension;
   xt_alias : extension_alias option;
   mutable xt_loc : Odoc_types.location;
@@ -43,3 +44,5 @@ and t_type_extension = {
 }
 
 val extension_constructors : t_type_extension -> t_extension_constructor list
+
+val declared_name : t_extension_constructor -> string

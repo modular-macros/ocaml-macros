@@ -1260,6 +1260,7 @@ module Analyser =
                               xt_args;
                               xt_ret =
                                 Option.map (fun ctyp -> Odoc_env.subst_type new_env ctyp.ctyp_type) ret_type;
+                              xt_static = tt_ext.ext_type.ext_static;
                               xt_type_extension = new_te;
                               xt_alias = None;
                               xt_loc = { loc_impl = Some tt_ext.ext_loc ; loc_inter = None } ;
@@ -1270,6 +1271,7 @@ module Analyser =
                               xt_name = complete_name;
                               xt_args = Cstr_tuple [];
                               xt_ret = None;
+                              xt_static = tt_ext.ext_type.ext_static;
                               xt_type_extension = new_te;
                               xt_alias =
                                 Some {
@@ -1313,6 +1315,9 @@ module Analyser =
             Odoc_sig.analyze_alerts comment_opt ext.Parsetree.ptyexn_attributes
           in
           let new_env = Odoc_env.add_extension env complete_name in
+          let ex_static =
+            tt_ext.Typedtree.tyexn_constructor.ext_type.ext_static
+          in
           let new_ext =
             match tt_ext.Typedtree.tyexn_constructor.ext_kind with
               Text_decl(_, tt_args, tt_ret_type) ->
@@ -1328,6 +1333,7 @@ module Analyser =
                     Option.map
                       (fun ctyp -> Odoc_env.subst_type new_env ctyp.ctyp_type)
                       tt_ret_type;
+                  ex_static ;
                   ex_alias = None ;
                   ex_loc = { loc_impl = Some loc ; loc_inter = None } ;
                   ex_code =
@@ -1344,6 +1350,7 @@ module Analyser =
                   ex_info = comment_opt ;
                   ex_args = Cstr_tuple [] ;
                   ex_ret = None ;
+                  ex_static ;
                   ex_alias =
                     Some { ea_name =
                              Odoc_env.full_extension_constructor_name

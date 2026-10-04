@@ -696,7 +696,7 @@ class latex =
              (List.map
                 (fun x ->
                    let father = Name.father x.xt_name in
-                   p fmt2 "@[<h 6>  | %s" (Name.simple x.xt_name);
+                   p fmt2 "@[<h 6>  | %s" (Extension.declared_name x);
                    let l = self#latex_of_cstr_args f father (x.xt_args, x.xt_ret) in
                    let c =
                      match x.xt_alias with
@@ -740,7 +740,7 @@ class latex =
         Odoc_info.reset_type_names () ;
         let s_name = Name.simple e.ex_name in
         let father = Name.father e.ex_name in
-        p fmt2 "@[<hov 2>exception %s" s_name;
+        p fmt2 "@[<hov 2>exception %s" (Exception.declared_name e);
         let l = self#latex_of_cstr_args f father (e.ex_args, e.ex_ret) in
         let s =
           match e.ex_alias with

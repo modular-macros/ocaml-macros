@@ -471,7 +471,7 @@ class man =
       List.iter
         (fun x ->
            let father = Name.father x.xt_name in
-           bs b ("| "^(Name.simple x.xt_name));
+           bs b ("| "^(Extension.declared_name x));
            (
              match x.xt_args, x.xt_ret with
                | Cstr_tuple [], None -> bs b "\n"
@@ -520,7 +520,7 @@ class man =
     method man_of_exception b e =
       Odoc_info.reset_type_names () ;
       bs b "\n.I exception ";
-      bs b (Name.simple e.ex_name);
+      bs b (Exception.declared_name e);
       bs b " \n";
       (
         match e.ex_args, e.ex_ret with

@@ -27,7 +27,11 @@ and t_exception = {
     mutable ex_info : Odoc_types.info option ; (** optional user information *)
     ex_args : Odoc_type.constructor_args ; (** the types of the parameters *)
     ex_ret: Types.type_expr option ; (** the optional return type *)
+    ex_static : bool ;
     ex_alias : exception_alias option ;
     mutable ex_loc : Odoc_types.location ;
     mutable ex_code : string option ;
   }
+
+let declared_name e =
+  (if e.ex_static then "$" else "") ^ Name.simple e.ex_name

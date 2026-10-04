@@ -1600,7 +1600,7 @@ class html =
         bs b "<code>";
         bp b "<span id=\"%s\">%s</span>"
           (Naming.extension_target x)
-          cname;
+          (Extension.declared_name x);
         (
           match x.xt_args, x.xt_ret with
               Cstr_tuple [], None -> ()
@@ -1661,7 +1661,7 @@ class html =
       bp b "<span id=\"%s\">" (Naming.exception_target e);
       bs b (self#keyword "exception");
       bs b " ";
-      bs b cname;
+      bs b (Exception.declared_name e);
       bs b "</span>";
       (
         let father = Name.father e.ex_name in

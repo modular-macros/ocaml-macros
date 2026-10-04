@@ -271,7 +271,7 @@ let string_of_type_extension te =
         (List.map
            (fun x ->
               "  | "
-              ^(Name.simple x.M.xt_name)
+              ^(M.declared_name x)
               ^(match x.M.xt_args, x.M.xt_ret with
                   | T.Cstr_tuple [], None -> ""
                   | T.Cstr_tuple l, None ->
@@ -317,7 +317,7 @@ let string_of_type_extension te =
 let string_of_exception e =
   let module T = Odoc_type in
   let module M = Odoc_exception in
-  "exception "^(Name.simple e.M.ex_name)^
+  "exception "^(M.declared_name e)^
   (match e.M.ex_args, e.M.ex_ret with
      T.Cstr_tuple [], None -> ""
    | T.Cstr_tuple l,None ->
