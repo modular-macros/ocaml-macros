@@ -1,0 +1,16 @@
+1 static binding
+2 at the top level, before
+2 at the top level
+2 at the top level, after
+3 in the body of a functor, before
+3 in the body of a functor
+3 in the body of a functor, after
+4 static binding
+1 static binding
+2 at the top level, before
+2 at the top level
+2 at the top level, after
+3 in the body of a functor, before
+3 in the body of a functor
+3 in the body of a functor, after
+4 static binding

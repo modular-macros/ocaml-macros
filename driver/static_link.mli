@@ -42,7 +42,8 @@ type error =
   | Static_program_failed of
       { base : string; status : int; cut : string list }
   | Static_program_no_holes of { base : string; cut : string list }
-  | Static_program_reported of string
+  | Static_program_reported of
+      { message : string; application : Location.t option }
   | Generative_unit of
       { unit : string; reason : Generativity.reason;
         root : generative_root; through : string list }

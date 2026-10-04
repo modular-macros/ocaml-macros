@@ -2666,12 +2666,15 @@ bytecomp/bytesections.cmx : \
     bytecomp/bytesections.cmi
 bytecomp/bytesections.cmi :
 bytecomp/compile_time_failure.cmo : \
+    parsing/location.cmi \
     typing/env.cmi \
     bytecomp/compile_time_failure.cmi
 bytecomp/compile_time_failure.cmx : \
+    parsing/location.cmx \
     typing/env.cmx \
     bytecomp/compile_time_failure.cmi
-bytecomp/compile_time_failure.cmi :
+bytecomp/compile_time_failure.cmi : \
+    parsing/location.cmi
 bytecomp/dll.cmo : \
     utils/misc.cmi \
     utils/config.cmi \
@@ -4998,6 +5001,7 @@ lambda/translcore.cmi : \
     lambda/debuginfo.cmi \
     parsing/asttypes.cmi
 lambda/translmod.cmo : \
+    utils/warnings.cmi \
     lambda/value_rec_compiler.cmi \
     parsing/unit_info.cmi \
     typing/types.cmi \
@@ -5028,6 +5032,7 @@ lambda/translmod.cmo : \
     parsing/asttypes.cmi \
     lambda/translmod.cmi
 lambda/translmod.cmx : \
+    utils/warnings.cmx \
     lambda/value_rec_compiler.cmx \
     parsing/unit_info.cmx \
     typing/types.cmx \
@@ -7613,6 +7618,7 @@ driver/static_link.cmo : \
     bytecomp/emit_cmo.cmi \
     lambda/debuginfo.cmi \
     utils/config.cmi \
+    bytecomp/compile_time_failure.cmi \
     driver/compile_common.cmi \
     file_formats/cmo_format.cmi \
     utils/clflags.cmi \
@@ -7643,6 +7649,7 @@ driver/static_link.cmx : \
     bytecomp/emit_cmo.cmx \
     lambda/debuginfo.cmx \
     utils/config.cmx \
+    bytecomp/compile_time_failure.cmx \
     driver/compile_common.cmx \
     file_formats/cmo_format.cmi \
     utils/clflags.cmx \

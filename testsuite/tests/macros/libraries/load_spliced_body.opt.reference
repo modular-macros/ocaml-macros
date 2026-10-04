@@ -1,0 +1,10 @@
+at the top level: static binding
+in the body of a functor: static binding
+at the top level: splice
+in the body of a functor: splice
+at the top level: static binding
+in the body of a functor: static binding
+at the top level: splice
+in the body of a functor: splice
+at the top level: static binding
+in the body of a functor: static binding

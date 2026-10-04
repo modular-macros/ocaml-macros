@@ -21,6 +21,7 @@ open Lambda
 
 val transl_implementation:
       string -> structure * module_coercion -> Lambda.program
+
 val transl_compile_time_code:
       ?native:bool -> ?run_time:bool ->
       string -> structure * module_coercion ->
@@ -79,6 +80,7 @@ type unsafe_info =
 type error =
   Circular_dependency of (Ident.t * unsafe_info) list
 | Conflicting_inline_attributes
+| Template_restriction of string
 | Static_quotes_local of Ident.t
 
 exception Error of Location.t * error

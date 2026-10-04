@@ -1,0 +1,8 @@
+File "letrec_code_between_splices.ml", line 25, characters 20-33:
+25 |   and g = let n = $(Option.get !r) in fun () -> n
+                         ^^^^^^^^^^^^^
+Error: The code built by this splice has a variable escaping a quotation's scope: g.
+File "letrec_code_between_splices.ml", line 29, characters 0-25:
+29 | module M = T$(struct end)
+     ^^^^^^^^^^^^^^^^^^^^^^^^^
+  This template application evaluated the splice.

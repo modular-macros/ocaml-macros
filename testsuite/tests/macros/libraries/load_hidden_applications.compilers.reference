@@ -1,0 +1,18 @@
+1 static binding
+2 result without compile-time components
+3 result with compile-time components
+4 static binding
+5 in the body of a functor, without
+6 in the body of a functor, with
+7 whole body of a functor
+8 in a hidden structure
+9 static binding
+1 static binding
+2 result without compile-time components
+3 result with compile-time components
+4 static binding
+5 in the body of a functor, without
+6 in the body of a functor, with
+7 whole body of a functor
+8 in a hidden structure
+9 static binding

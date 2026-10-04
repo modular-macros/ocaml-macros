@@ -66,6 +66,33 @@ type macro_env =
     me_index : (Ident.t * int) list;
     me_group : Ident.Set.t }
 
+type template_apps_mode =
+  | Tapps_inactive
+  | Tapps_items
+  | Tapps_plain_body
+  | Tapps_template_body
+  | Tapps_template_plain_body
+
+type template_application_idents =
+  { ta_mcode : Ident.t;
+    ta_arg : Ident.t;
+    ta_funct : Ident.t }
+
+type template_body_app =
+  { tba_m_id : Ident.t;
+    tba_hole : Ident.t;
+    tba_pair : Ident.t;
+    tba_env_params : Ident.t list;
+    tba_env : lambda;
+    tba_lit_funct : Ident.t option;
+    tba_lit_arg : Ident.t option }
+
+type unit_state =
+  { mutable hidden_application_binders : Ident.Set.t;
+    mutable template_applications :
+      template_application_idents Ident.Map.t;
+ }
+
 type context =
   { world : world;
     single_block : bool;
@@ -76,7 +103,12 @@ type context =
     quoted_variables : Ident.Set.t ref option;
     generator_environments : Ident.Set.t ref option;
     unit_globals : Ident.t -> Ident.t;
- }
+    template_apps_mode : template_apps_mode;
+    application_fragments : (Location.t * Ident.t * lambda) list ref;
+    template_splice_report : (Location.t -> lambda) option;
+    template_body_apps : template_body_app list ref option;
+    template_body_pending_chain : (lambda -> lambda) list ref option;
+    unit_state : unit_state }
 
 let initial_context () =
   { world = Run_world;
@@ -87,7 +119,15 @@ let initial_context () =
     closing = Ident.Map.empty;
     quoted_variables = None;
     generator_environments = None;
-    unit_globals = Fun.id }
+    unit_globals = Fun.id;
+    template_apps_mode = Tapps_inactive;
+    application_fragments = ref [];
+    template_splice_report = None;
+    template_body_apps = None;
+    template_body_pending_chain = None;
+    unit_state =
+      { hidden_application_binders = Ident.Set.empty;
+        template_applications = Ident.Map.empty } }
 
 let in_quotation ctx = ctx.quotation_depth > 0
 
@@ -728,7 +768,7 @@ and transl_exp0 ~in_new_scope ~ctx ~scopes e =
       | Some hole ->
           Lsplice
             { (hole ctx spl_exp) with sp_loc = of_location ~scopes e.exp_loc }
-      | None -> Misc.fatal_error "top-level splices: not implemented"
+      | None -> Misc.fatal_error "Translcore: splice source is not initialized"
     end
   | Texp_unreachable ->
       raise (Error (e.exp_loc, Unreachable_reached))

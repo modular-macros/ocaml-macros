@@ -1,0 +1,43 @@
+module type LANG = sig type config val step : config -> config option end
+module Kept :
+  $(D : sig module L = Level_lang end) ->
+    sig $val f : D.L.config -> D.L.config option end
+Line 4, characters 13-21:
+4 |   $let f c = D.L.step c
+                 ^^^^^^^^
+Error: D.L.step is bound at run time, but this use is in compile-time code.
+module A : sig module L : LANG end
+Line 1, characters 11-19:
+1 | $let f c = A.L.step c;;
+               ^^^^^^^^
+Error: A.L.step is bound at run time, but this use is in compile-time code.
+module Copy : sig type config = int val step : config -> config option end
+Line 1, characters 9-18:
+1 | $let f = Copy.step;;
+             ^^^^^^^^^
+Error: Copy.step is bound at run time, but this use is in compile-time code.
+module type LANG_S = sig type config $val step : config -> config option end
+Line 1, characters 21-31:
+1 | module L1 : LANG_S = Level_lang;;
+                         ^^^^^^^^^^
+Error: Signature mismatch:
+       Modules do not match:
+         sig type config = int val step : config -> config option end
+       is not included in
+         LANG_S
+       Values do not match:
+         val step : config -> config option
+       is not included in
+         $val step : config -> config option
+       One is a compile-time binding ($val) and the other an ordinary value
+       File "lib/level_lang.ml", line 3, characters 4-8: Actual declaration
+module Restated :
+  $(D : sig type config = int $val step : config -> config option end) ->
+    sig $val length : D.config -> int val n : int end
+module I : sig $val length : Level_lang.config -> int val n : int end
+- : int = 3
+$val pack : (module LANG with type config = int) = <module>
+$val length : (module L : LANG with type config = int) -> L.config -> int =
+  <fun>
+val m : int = 4
+

@@ -1,0 +1,20 @@
+module type S = sig type t end
+module type E = sig end
+module M :
+  sig
+    module A : sig $val k : int end
+    module B : sig module C : sig type t = int end end
+  end
+$val q : (module S) = <module>
+val r : int = 2
+module M2 : sig module A : sig end module B : sig end end
+module type S2 = sig module B : sig end module A : sig end end
+$val p2 : (module S2) = <module>
+$val u : int = 3
+val r2 : int = 3
+module T :
+  $(P : sig end) -> sig module A : sig type t = int end val x : int end
+module R : sig module A : sig type t = int end val x : int end
+$val p : (module S) = <module>
+val r3 : int = 1
+

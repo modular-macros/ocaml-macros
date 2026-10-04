@@ -1,0 +1,17 @@
+module L : $(P : sig end) -> sig val w : int end
+module A : sig module M = L end
+module T : $(P : sig end) -> sig end
+module R : sig end
+module E : sig end
+module I : sig val w : int end
+- : int = 3
+module N : sig $val d : int end
+module F : (P : sig end) -> sig module K = N end
+module U :
+  $(P : sig end) -> sig module X : sig module K = N end val v : int end
+module V : sig module X : sig module K = N end val v : int end
+- : int = 1
+module O : sig module K : sig $val c : int end end
+module C : sig module K = O.K end
+$val s : int = 5
+

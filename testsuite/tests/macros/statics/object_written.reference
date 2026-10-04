@@ -1,0 +1,36 @@
+-- a splice
+its compilation prints: [splice]
+it has no compile-time object
+the compilation of a client that names t prints: nothing
+-- a static binding that the interface hides
+its compilation prints: [static binding]
+its compile-time object is written
+the compilation of a client that names t prints: [static binding]
+-- a static binding of no name
+its compilation prints: [static binding]
+its compile-time object is written
+the compilation of a client that names t prints: [static binding]
+-- a static binding that the signature of its module hides
+its compilation prints: [static binding]
+its compile-time object is written
+the compilation of a client that names t prints: [static binding]
+-- a static binding of an opened structure
+its compilation prints: [static binding]
+its compile-time object is written
+the compilation of a client that names t prints: [static binding]
+-- an application of a template whose result has no compile-time component
+its compilation prints: [static binding of the instance][splice of the instance]
+its compile-time object is written
+the compilation of a client that names t prints: [static binding of the instance]
+-- an open of a unit that has compile-time components
+its compilation prints: nothing
+it has no compile-time object
+the compilation of a client that names t prints: nothing
+-- a module that includes a module of another unit
+its compilation prints: nothing
+its compile-time object is written
+the compilation of a client that names t prints: nothing
+-- modules that hold only aliases of a template
+its compilation prints: nothing
+it has no compile-time object
+the compilation of a client that names t prints: nothing

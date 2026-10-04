@@ -122,29 +122,37 @@ let pr_item =
       | _ -> None
     )
 
-exception Compile_time_eval_raised of Location.t option * exn
+type failed_splice = Location.t * Location.t option
 
-exception Compile_time_eval_exited of Location.t option
+exception Compile_time_eval_raised of failed_splice option * exn
+
+exception Compile_time_eval_exited of failed_splice option
 
 exception Generative_unit_required of
     string * Generativity.reason * string list
 
 let () =
   let at_phrase = function
-    | Some loc -> loc
+    | Some (loc, _) -> loc
     | None -> Location.in_file !Location.input_name
+  in
+  let application = function
+    | Some (_, Some loc) -> [Compile_time_failure.application loc]
+    | Some (_, None) | None -> []
   in
   Location.register_error_of_exn
     (function
       | Compile_time_eval_raised (splice, exn) ->
           Some
-            (Location.errorf ~loc:(at_phrase splice) "%s"
+            (Location.errorf ~loc:(at_phrase splice)
+               ~sub:(application splice) "%s"
                (Compile_time_failure.message
                   (if splice = None then "this phrase" else "this splice")
                   exn))
       | Compile_time_eval_exited splice ->
           Some
             (Location.errorf ~loc:(at_phrase splice)
+               ~sub:(application splice)
                "Compile-time evaluation of %s called %a."
                (if splice = None then "this phrase" else "this splice")
                Style.inline_code "exit")
@@ -213,7 +221,8 @@ let check_static_requirements reloc =
 let run_static_lambda ppf slam =
   let splice = ref None in
   setvalue Translmod.toplevel_splice_failed_key
-    (Obj.repr (fun (loc : Location.t) -> splice := Some loc));
+    (Obj.repr (fun (loc : Location.t) (application : Location.t option) ->
+                 splice := Some (loc, application)));
   match
     catching_exit
       (fun () -> load_lambda ~check_reloc:check_static_requirements ppf slam)

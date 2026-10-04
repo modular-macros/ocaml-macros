@@ -14,8 +14,12 @@
 (**************************************************************************)
 
 module _ (X : sig
-    type failure = Location.t * string
-    val run : Location.t -> string -> (unit -> Obj.t) -> Obj.t
+    type failure =
+      { loc : Location.t;
+        message : string;
+        application : Location.t option }
+    val run :
+      Location.t -> string -> Location.t option -> (unit -> Obj.t) -> Obj.t
   end) : module type of Static_report = X
 module _ (X : sig val write : Obj.t -> unit end)
   : module type of Static_holes = X
@@ -54,7 +58,7 @@ let () =
               when List.compare_length_with rest 1 = 0 ->
                 ignore
                   (Static_report.run Location.none
-                     "the compile-time part of this unit"
+                     "the compile-time part of this unit" None
                      (fun () -> raise exn))
             | Dynlink.Error e -> report link_file (Dynlink.error_message e)
             | Sys_error msg -> report link_file msg

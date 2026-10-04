@@ -38,3 +38,6 @@ let message what = function
   | exn ->
       Printf.sprintf "Compile-time evaluation of %s raised %s."
         what (Printexc.to_string exn)
+
+let application loc =
+  Location.msg ~loc "This template application evaluated the splice."

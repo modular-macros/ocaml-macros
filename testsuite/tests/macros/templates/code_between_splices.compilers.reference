@@ -1,0 +1,8 @@
+File "code_between_splices.ml", line 25, characters 12-25:
+25 |   let b = $(Option.get !r)
+                 ^^^^^^^^^^^^^
+Error: The code built by this splice has a variable escaping a quotation's scope: X.
+File "code_between_splices.ml", line 28, characters 0-35:
+28 | module M = T$(struct let v = 1 end)
+     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  This template application evaluated the splice.

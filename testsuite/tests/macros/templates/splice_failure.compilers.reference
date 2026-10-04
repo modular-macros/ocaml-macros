@@ -1,0 +1,22 @@
+File "splice_failure.ml", line 46, characters 12-64:
+46 |   let v = $(if X.n > 1 then failwith "too big" else Expr.int X.n)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Error: Compile-time evaluation of this splice raised Failure("too big").
+File "splice_failure.ml", line 49, characters 0-36:
+49 | module B = F$(struct $let n = 2 end)
+     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  This template application evaluated the splice.
+File "splice_failure_lib.ml", line 10, characters 14-66:
+Error: Compile-time evaluation of this splice raised Failure("too big").
+File "splice_failure_client.ml", line 4, characters 0-57:
+4 | module B = Splice_failure_lib.M.F$(struct $let n = 2 end)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  This template application evaluated the splice.
+File "splice_failure_nested.ml", line 6, characters 12-64:
+6 |   let v = $(if X.n > 1 then failwith "too big" else Expr.int X.n)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Error: Compile-time evaluation of this splice raised Failure("too big").
+File "splice_failure_nested.ml", line 14, characters 2-38:
+14 |   module B = T$(struct $let n = 2 end)
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  This template application evaluated the splice.

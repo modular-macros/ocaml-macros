@@ -30,7 +30,8 @@ type error =
   | Static_program_failed of
       { base : string; status : int; cut : string list }
   | Static_program_no_holes of { base : string; cut : string list }
-  | Static_program_reported of string
+  | Static_program_reported of
+      { message : string; application : Location.t option }
   | Generative_unit of
       { unit : string; reason : Generativity.reason;
         root : generative_root; through : string list }
@@ -367,9 +368,9 @@ let run_static_program ~loc ~static_prefix ~own ~kept objs ~cut =
   in
   match read_reply link_file, read_reply failure_file, status with
   | Some (msg : string), _, _ -> failed loc (Static_link_failed msg)
-  | None, Some ((rloc, msg) : Static_report.failure), _ ->
+  | None, Some { Static_report.loc = rloc; message; application }, _ ->
       let rloc = if rloc = Location.none then loc else rloc in
-      failed rloc (Static_program_reported msg)
+      failed rloc (Static_program_reported { message; application })
   | None, None, 0 ->
       (match read_reply holes_file with
        | Some (holes : Lambda.lambda array) -> remove_kept kept; holes
@@ -395,15 +396,15 @@ let with_run_directory prefix f =
   in
   Misc.try_finally ~always:remove (fun () -> f (Filename.concat dir name))
 
-let simplify_compile_time lam =
-  Misc.protect_refs [ Misc.R (Clflags.native_code, false) ]
-    (fun () -> Simplif.simplify_lambda lam)
-
 let should_emit_macros_object ~has_object =
   match !Clflags.macros_object with
   | Clflags.Macros_object_none -> false
   | Clflags.Macros_object_auto -> has_object
   | Clflags.Macros_object_always -> true
+
+let simplify_compile_time lam =
+  Misc.protect_refs [ Misc.R (Clflags.native_code, false) ]
+    (fun () -> Simplif.simplify_lambda lam)
 
 type macros_object = {
   prefix : string;
@@ -708,8 +709,11 @@ let report_error loc = function
         Style.inline_code (base ^ "-macros.cmo")
         Style.inline_code (base ^ ".objs")
         describe_cut cut
-  | Static_program_reported msg ->
-      Location.errorf ~loc "%s" msg
+  | Static_program_reported { message; application } ->
+      Location.errorf ~loc
+        ~sub:(Option.to_list (Option.map Compile_time_failure.application
+                                application))
+        "%s" message
   | Generative_unit { unit; reason; root; through } ->
       Location.errorf ~loc
         "The unit %a cannot be used by compile-time code (%a):\

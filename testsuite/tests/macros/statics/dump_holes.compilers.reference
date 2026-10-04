@@ -1,0 +1,11 @@
+(setglobal Dump_holes!
+  (let
+    (k =a 0
+     y =[int] 1
+     r =
+       (makeblock 0 (int,int) (splice (seq 1 (apply *splice* 0)))
+         (splice (seq 2 *splice*) y))
+     T = (makeblock 0)
+     A = (let (n =[int] 5) (makeblock 0 n))
+     R = (splice (seq 0 (apply *tapp* 0))))
+    (makeblock 0 k y r T A R)))

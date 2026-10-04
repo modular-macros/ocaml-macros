@@ -1,0 +1,15 @@
+(seq (let (k =a 0) (setfield_ptr(root-init) 0 (global Dump_holes!) k))
+  (let (y =[int] 1) (setfield_ptr(root-init) 1 (global Dump_holes!) y))
+  (let
+    (r =
+       (makeblock 0 (int,int) (splice (seq 1 (apply *splice* 0)))
+         (let (y = (field_imm 1 (global Dump_holes!)))
+           (splice (seq 2 *splice*) y))))
+    (setfield_ptr(root-init) 2 (global Dump_holes!) r))
+  (let (T = (makeblock 0))
+    (seq (setfield_ptr(root-init) 3 (global Dump_holes!) T)
+      (let (n =[int] 5) (setfield_ptr(root-init) 6 (global Dump_holes!) n)) 0
+      (let (A = (makeblock 0 (field_imm 6 (global Dump_holes!))))
+        (seq (setfield_ptr(root-init) 4 (global Dump_holes!) A)
+          (let (R = (splice (seq 0 (apply *tapp* 0))))
+            (seq (setfield_ptr(root-init) 5 (global Dump_holes!) R) 0)))))))

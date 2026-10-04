@@ -1,0 +1,5 @@
+val implicit : int = 42
+val paired : int = 47
+val qualified : int = 52
+val calling : int = 42
+

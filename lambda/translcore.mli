@@ -30,6 +30,32 @@ type macro_env =
     me_index : (Ident.t * int) list;
     me_group : Ident.Set.t }
 
+type template_apps_mode =
+  | Tapps_inactive
+  | Tapps_items
+  | Tapps_plain_body
+  | Tapps_template_body
+  | Tapps_template_plain_body
+
+type template_application_idents =
+  { ta_mcode : Ident.t;
+    ta_arg : Ident.t;
+    ta_funct : Ident.t }
+
+type template_body_app =
+  { tba_m_id : Ident.t;
+    tba_hole : Ident.t;
+    tba_pair : Ident.t;
+    tba_env_params : Ident.t list;
+    tba_env : lambda;
+    tba_lit_funct : Ident.t option;
+    tba_lit_arg : Ident.t option }
+
+type unit_state =
+  { mutable hidden_application_binders : Ident.Set.t;
+    mutable template_applications :
+      template_application_idents Ident.Map.t }
+
 type context =
   { world : world;
     single_block : bool;
@@ -39,13 +65,20 @@ type context =
     closing : Ident.t Ident.Map.t;
     quoted_variables : Ident.Set.t ref option;
     generator_environments : Ident.Set.t ref option;
-    unit_globals : Ident.t -> Ident.t }
+    unit_globals : Ident.t -> Ident.t;
+    template_apps_mode : template_apps_mode;
+    application_fragments : (Location.t * Ident.t * lambda) list ref;
+    template_splice_report : (Location.t -> lambda) option;
+    template_body_apps : template_body_app list ref option;
+    template_body_pending_chain : (lambda -> lambda) list ref option;
+    unit_state : unit_state }
 
 val initial_context: unit -> context
 
 val in_quotation: context -> bool
 
 val rename_unit_globals: context -> lambda -> lambda
+
 
 val pure_module : module_expr -> let_kind
 

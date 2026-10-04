@@ -1,0 +1,65 @@
+File "translation_warnings_lib.ml", line 5, characters 32-38:
+5 |   let f y = y + 1 [@@inline] [@@inline]
+                                    ^^^^^^
+Warning 54 [duplicated-attribute]: the inline attribute is used more than once
+  on this expression
+
+File "translation_warnings_lib.ml", line 10, characters 34-40:
+10 |     let f y = y + 2 [@@inline] [@@inline]
+                                       ^^^^^^
+Warning 54 [duplicated-attribute]: the inline attribute is used more than once
+  on this expression
+
+File "translation_warnings_lib.ml", line 16, characters 34-40:
+16 |     let f y = y + 3 [@@inline] [@@inline]
+                                       ^^^^^^
+Warning 54 [duplicated-attribute]: the inline attribute is used more than once
+  on this expression
+
+File "translation_warnings.ml", line 29, characters 32-38:
+29 |   let f y = y + 1 [@@inline] [@@inline]
+                                     ^^^^^^
+Warning 54 [duplicated-attribute]: the inline attribute is used more than once
+  on this expression
+
+File "translation_warnings.ml", line 33, characters 32-38:
+33 |   let f y = y + 2 [@@inline] [@@inline]
+                                     ^^^^^^
+Warning 54 [duplicated-attribute]: the inline attribute is used more than once
+  on this expression
+
+File "translation_warnings.ml", line 38, characters 32-38:
+38 |   let f y = y + 3 [@@inline] [@@inline]
+                                     ^^^^^^
+Warning 54 [duplicated-attribute]: the inline attribute is used more than once
+  on this expression
+
+File "translation_warnings.ml", line 44, characters 42-48:
+44 |   let n = $(let g y = y + 4 [@@inline] [@@inline] in ignore (g 0); << 4 >>)
+                                               ^^^^^^
+Warning 54 [duplicated-attribute]: the inline attribute is used more than once
+  on this expression
+
+File "translation_warnings.ml", line 45, characters 41-47:
+45 |   $let s = let g y = y + 5 [@@inline] [@@inline] in g 0
+                                              ^^^^^^
+Warning 54 [duplicated-attribute]: the inline attribute is used more than once
+  on this expression
+
+File "translation_warnings.ml", line 46, characters 48-54:
+46 |   $let[..] m () = let g y = y + 6 [@@inline] [@@inline] in Expr.int (g s)
+                                                     ^^^^^^
+Warning 54 [duplicated-attribute]: the inline attribute is used more than once
+  on this expression
+
+File "translation_warnings.ml", line 54, characters 34-40:
+54 |     let f y = y + 7 [@@inline] [@@inline]
+                                       ^^^^^^
+Warning 54 [duplicated-attribute]: the inline attribute is used more than once
+  on this expression
+
+File "translation_warnings.ml", line 62, characters 34-40:
+62 |     let f y = y + 8 [@@inline] [@@inline]
+                                       ^^^^^^
+Warning 54 [duplicated-attribute]: the inline attribute is used more than once
+  on this expression

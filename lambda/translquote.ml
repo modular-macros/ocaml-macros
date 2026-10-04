@@ -354,6 +354,8 @@ let in_source_order lam build =
 
 let quote_expression lam = in_source_order lam quote_lambda
 
+let closed code = pair code (empty ())
+
 let rec quote_access closing lam =
   let tag = Obj.(tag (repr lam)) in
   match lam with
@@ -370,6 +372,23 @@ let rec quote_access closing lam =
       pair (const lam) (empty ())
   | _ ->
       Misc.fatal_error "Translquote.quote_access: not a run-time access"
+
+let close_freshened params body_of =
+  let params = Ident.Set.filter (fun r -> not (Ident.global r)) params in
+  let subst =
+    Ident.Set.fold (fun r m -> Ident.Map.add r (Ident.rename r) m)
+      params Ident.Map.empty
+  in
+  let fresh r = Ident.Map.find r subst in
+  let bind r body = Llet (Strict, Pgenval, fresh r, const r, body) in
+  (Ident.Set.fold bind params) @@
+    body_of (fun lam -> Lambda.rename subst lam)
+      (List.map fresh (Ident.Set.elements params))
+
+let transl_close_quotation _loc params body =
+  close_freshened params @@ fun rename fresh_vars ->
+  new_scope fresh_vars
+    (rename body %>> fun c fvs -> seq (check fvs) (pair c fvs))
 
 let rec rename_quoted subst lam =
   let renamed id = Option.value (Ident.Map.find_opt id subst) ~default:id in
@@ -397,6 +416,7 @@ let transl_close_function _loc params body =
            (body %>> fun c fvs -> seq (check fvs) (pair c fvs)))
   in
   (originals, fresh_vars, code)
+
 
 let hole_contents { sp_code; sp_args } =
   match sp_args with
@@ -469,3 +489,29 @@ let fill_holes lam (contents : lambda array) =
     map_holes (fun i _ -> Lambda.fresh_static_labels contents.(i)) lam
   in
   lam
+
+let module_builder lam =
+  let rec wrap_holes lam =
+    match lam with
+    | Lsplice ({ sp_code; sp_args = []; _ } as sp) ->
+        Lsplice { sp with sp_code = closed sp_code }
+    | Lsplice ({ sp_args; _ } as sp) ->
+        let params = List.map Ident.rename sp_args in
+        Lsplice
+          { sp_code =
+              lfunction ~kind:Curried
+                ~params:(List.map (fun p -> p, Pgenval) params)
+                ~return:Pgenval ~attr:default_function_attribute
+                ~loc:Loc_unknown
+                ~body:(closed (splice_contents { sp with sp_args = params }));
+            sp_args;
+            sp_loc = sp.sp_loc }
+    | _ -> shallow_map wrap_holes lam
+  in
+  let lam =
+    Lambda.subst (fun _ _ env -> env) ~freshen_bound_variables:true
+      Ident.Map.empty lam
+  in
+  let lam = wrap_holes (remove_events lam) in
+  in_source_order lam @@ fun lam ->
+  quote_lambda lam %>> fun c fvs -> seq (check fvs) c

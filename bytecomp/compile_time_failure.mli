@@ -14,3 +14,5 @@
 (**************************************************************************)
 
 val message : string -> exn -> string
+
+val application : Location.t -> Location.msg

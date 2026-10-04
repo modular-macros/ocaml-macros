@@ -13,6 +13,10 @@
 (*                                                                        *)
 (**************************************************************************)
 
-type failure = Location.t * string
+type failure =
+  { loc : Location.t;
+    message : string;
+    application : Location.t option }
 
-val run : Location.t -> string -> (unit -> Obj.t) -> Obj.t
+val run :
+  Location.t -> string -> Location.t option -> (unit -> Obj.t) -> Obj.t

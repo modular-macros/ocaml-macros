@@ -1,0 +1,36 @@
+Line 13, characters 32-38:
+13 |   let f y = y + 1 [@@inline] [@@inline]
+                                     ^^^^^^
+Warning 54 [duplicated-attribute]: the inline attribute is used more than once
+  on this expression
+
+module F : $() -> sig val f : int -> int end
+module A : sig val f : int -> int end
+module B : sig val f : int -> int end
+Line 4, characters 34-40:
+4 |     let g y = y + 2 [@@inline] [@@inline]
+                                      ^^^^^^
+Warning 54 [duplicated-attribute]: the inline attribute is used more than once
+  on this expression
+
+module T :
+  $() ->
+    sig
+      module G : $() -> sig val g : int -> int end
+      module C : sig val g : int -> int end
+    end
+module D :
+  sig
+    module G : $() -> sig val g : int -> int end
+    module C : sig val g : int -> int end
+  end
+module H : $(X : sig $val n : int end) -> sig val v : int end
+module E : sig val v : int end
+Line 3, characters 12-64:
+Error: Compile-time evaluation of this splice raised Failure("too big").
+Line 1, characters 0-36:
+1 | module K = H$(struct $let n = 2 end);;
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  This template application evaluated the splice.
+val v : int = 1
+

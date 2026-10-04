@@ -1,0 +1,20 @@
+1 static binding
+2 application at the top level
+3 static binding
+4 static binding in a structure
+5 application in a structure
+6 static binding in a structure
+7 static binding in the body of a functor
+8 application in the body of a functor
+9 static binding in the body of a functor
+10 static binding
+1 static binding
+2 application at the top level
+3 static binding
+4 static binding in a structure
+5 application in a structure
+6 static binding in a structure
+7 static binding in the body of a functor
+8 application in the body of a functor
+9 static binding in the body of a functor
+10 static binding
