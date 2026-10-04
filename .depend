@@ -2772,10 +2772,12 @@ bytecomp/static_replies.cmi :
 bytecomp/static_report.cmo : \
     bytecomp/static_replies.cmi \
     parsing/location.cmi \
+    typing/env.cmi \
     bytecomp/static_report.cmi
 bytecomp/static_report.cmx : \
     bytecomp/static_replies.cmx \
     parsing/location.cmx \
+    typing/env.cmx \
     bytecomp/static_report.cmi
 bytecomp/static_report.cmi : \
     parsing/location.cmi

@@ -64,6 +64,17 @@ val same_type_declarations: t -> t -> bool
 val equations_above: int -> t -> (Path.t * type_declaration) list
 val equations_at: int -> t -> (Path.t * type_declaration) list
 val rescope_equations: Path.t list -> int -> t -> t
+val enter_quotation: unit -> unit
+val leave_quotation: unit -> Ident.t list
+val equation_read: Path.t -> t -> unit
+val collect_uses: (unit -> 'a) -> 'a * Ident.Set.t
+val keep_uses: Ident.Set.t -> unit
+val attach_evidence: Ident.t -> outer:t -> t -> t option
+val enter_quotation_translation: t -> Ident.t list -> unit
+val enter_splice_translation: unit -> unit
+val leave_translation: unit -> unit
+
+val evidence_name: string
 
 val get_env_level : t -> staging_level
 val with_level: staging_level -> t -> t

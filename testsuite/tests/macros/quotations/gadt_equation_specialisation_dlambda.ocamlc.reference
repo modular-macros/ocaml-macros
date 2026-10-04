@@ -1,0 +1,16 @@
+(setglobal Gadt_equation_specialisation_dlambda!
+  (let
+    (f =
+       (function x : float
+         (let
+           (*match* = 0
+            *evidence* =a 0
+            add = (function y[float] : float (+. y 1.0))
+            arr =
+              (function y[float]
+                (let (arr = (makearray[float] y y))
+                  (seq (ignore (+. (array.get[float] arr 0) 0.)) arr))))
+           (+. (array.get[float] (apply arr x) 1)
+             (array.get[float] (let (y = (apply add x)) (makearray[gen] y y))
+               0)))))
+    (makeblock 0 f)))

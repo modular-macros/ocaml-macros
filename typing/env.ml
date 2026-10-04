@@ -562,6 +562,7 @@ type t = {
   summary: summary;
   local_constraints: type_declaration Path.Map.t;
   local_constraint_levels: int Path.Map.t;
+  local_constraint_evidence: Ident.t Path.Map.t;
   id_pairs: (Ident.Unscoped.t * Ident.Unscoped.t) list;
   flags: int;
   env_staging_level: staging_level;
@@ -739,7 +740,13 @@ end
 let lookup_error loc env err =
   Error.log_and_raise (Lookup_error(loc, env, err))
 
+let hidden_evidence : Ident.Set.t list ref = Local_store.s_ref []
+let hidden_evidence_changed = Local_store.s_ref false
+
 let same_type_declarations e1 e2 =
+  let changed = !hidden_evidence_changed in
+  hidden_evidence_changed := false;
+  not changed &&
   e1.types == e2.types &&
   e1.modules == e2.modules &&
   e1.local_constraints == e2.local_constraints &&
@@ -817,6 +824,7 @@ let empty = {
   classes = IdTbl.empty; cltypes = IdTbl.empty;
   summary = Env_empty; local_constraints = Path.Map.empty;
   local_constraint_levels = Path.Map.empty;
+  local_constraint_evidence = Path.Map.empty;
   id_pairs = [];
   flags = 0;
   not_aliasable = Ident.empty;
@@ -835,6 +843,20 @@ let is_in_signature env = env.flags land in_signature_flag <> 0
 
 let has_local_constraints env =
   not (Path.Map.is_empty env.local_constraints)
+
+type quotation = { mutable uses : Ident.Set.t; mutable minted : Ident.Set.t }
+let quotations : quotation list ref = Local_store.s_ref []
+
+let enter_quotation () =
+  quotations :=
+    { uses = Ident.Set.empty; minted = Ident.Set.empty } :: !quotations
+
+let leave_quotation () =
+  match !quotations with
+  | q :: rest ->
+      quotations := rest;
+      Ident.Set.elements (Ident.Set.diff q.uses q.minted)
+  | [] -> assert false
 
 let is_ext cda =
   match cda.cda_description with
@@ -1276,9 +1298,47 @@ let type_of_cstr path = function
   | _ -> assert false
 
 let equation_usable path env =
-  match Path.Map.find_opt path env.local_constraint_levels with
-  | Some level -> level <= env.env_staging_level
-  | None -> true
+  (match Path.Map.find_opt path env.local_constraint_levels with
+   | Some level -> level <= env.env_staging_level
+   | None -> true)
+  && match !hidden_evidence with
+     | hidden :: _ when not (Ident.Set.is_empty hidden) ->
+         begin match Path.Map.find_opt path env.local_constraint_evidence with
+         | Some ev -> not (Ident.Set.mem ev hidden)
+         | None -> true
+         end
+     | _ -> true
+
+let collected_uses : Ident.Set.t ref list ref = Local_store.s_ref []
+
+let use_evidence q ev =
+  if not (Ident.Set.mem ev q.uses) then begin
+    q.uses <- Ident.Set.add ev q.uses;
+    Types.log_undo (fun () -> q.uses <- Ident.Set.remove ev q.uses)
+  end
+
+let equation_used path env =
+  match !quotations with
+  | [] -> ()
+  | q :: _ ->
+      match Path.Map.find_opt path env.local_constraint_evidence with
+      | Some ev ->
+          List.iter (fun c -> c := Ident.Set.add ev !c) !collected_uses;
+          use_evidence q ev
+      | None -> ()
+
+let collect_uses f =
+  let uses = ref Ident.Set.empty in
+  collected_uses := uses :: !collected_uses;
+  let pop () = collected_uses := List.tl !collected_uses in
+  match f () with
+  | r -> pop (); r, !uses
+  | exception exn -> pop (); raise exn
+
+let keep_uses uses =
+  match !quotations with
+  | [] -> ()
+  | q :: _ -> Ident.Set.iter (use_evidence q) uses
 
 let rec find_type_data path env =
   match Path.Map.find_opt path env.local_constraints with
@@ -1618,12 +1678,17 @@ let find_uid (namespace: Shape.Sig_component_kind.t) path env =
 (* Find the manifest type associated to a type when appropriate:
    - the type should be public or should have a private row,
    - the type should have an associated manifest type. *)
+let equation_read path env =
+  if Path.Map.mem path env.local_constraints && equation_usable path env
+  then equation_used path env
+
 let find_type_expansion path env =
   let decl = find_type path env in
   match decl.type_manifest with
   | Some body when decl.type_private = Public
               || not (Btype.type_kind_is_abstract decl)
               || Btype.has_constr_row body ->
+      equation_read path env;
       (decl.type_params, body, decl.type_expansion_scope)
   (* The manifest type of Private abstract data types without
      private row are still considered unknown to the type system.
@@ -1641,6 +1706,7 @@ let find_type_expansion_opt path env =
   (* The manifest type of Private abstract data types can still get
      an approximation using their manifest type. *)
   | Some body ->
+      equation_read path env;
       (decl.type_params, body, decl.type_expansion_scope)
   | _ -> raise Not_found
 
@@ -2531,6 +2597,46 @@ let add_local_constraint path info env =
     local_constraints = Path.Map.add path info env.local_constraints;
     local_constraint_levels =
       Path.Map.add path env.env_staging_level env.local_constraint_levels }
+
+let evidence_name = "*evidence*"
+
+let attach_evidence ev ~outer env =
+  let learned =
+    Path.Map.filter (fun p _ -> not (Path.Map.mem p outer.local_constraints))
+      env.local_constraints
+  in
+  if Path.Map.is_empty learned then None
+  else begin
+    (match !quotations with
+     | q :: _ -> q.minted <- Ident.Set.add ev q.minted
+     | [] -> ());
+    Some { env with
+           local_constraint_evidence =
+             Path.Map.fold (fun p _ m -> Path.Map.add p ev m)
+               learned env.local_constraint_evidence }
+  end
+
+let evidence_in_scope env =
+  Path.Map.fold (fun _ ev s -> Ident.Set.add ev s)
+    env.local_constraint_evidence Ident.Set.empty
+
+let enter_quotation_translation env evidence =
+  let hidden =
+    List.fold_left (fun s ev -> Ident.Set.remove ev s)
+      (evidence_in_scope env) evidence
+  in
+  hidden_evidence := hidden :: !hidden_evidence;
+  hidden_evidence_changed := true
+
+let enter_splice_translation () =
+  hidden_evidence := Ident.Set.empty :: !hidden_evidence;
+  hidden_evidence_changed := true
+
+let leave_translation () =
+  (match !hidden_evidence with
+   | _ :: rest -> hidden_evidence := rest
+   | [] -> assert false);
+  hidden_evidence_changed := true
 
 type local_equations = Types.type_declaration Path.Map.t
 let freeze_local_equations env = env.local_constraints
@@ -3916,6 +4022,7 @@ let keep_only_summary env =
        summary = env.summary;
        local_constraints = env.local_constraints;
        local_constraint_levels = env.local_constraint_levels;
+       local_constraint_evidence = env.local_constraint_evidence;
        flags = env.flags;
       }
     in
@@ -3930,6 +4037,7 @@ let env_of_only_summary env_from_summary env =
   { new_env with
     local_constraints = env.local_constraints;
     local_constraint_levels = env.local_constraint_levels;
+    local_constraint_evidence = env.local_constraint_evidence;
     flags = env.flags;
   }
 

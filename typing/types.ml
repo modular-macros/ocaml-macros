@@ -519,6 +519,7 @@ type change =
   | Cuniv of type_expr option ref * type_expr option
   | Cuident of Ident.Unscoped.change
   | Cabbr_level of abbrev * int
+  | Cundo of (unit -> unit)
 
 type changes =
     Change of change * changes ref
@@ -534,6 +535,8 @@ let log_change ch =
 
 let () =
     Ident.Unscoped.change_log := (fun change -> log_change (Cuident change))
+
+let log_undo f = log_change (Cundo f)
 
 (* constructor and accessors for [field_kind] *)
 
@@ -883,6 +886,7 @@ let undo_change = function
   | Cuniv  (r, v)    -> r := v
   | Cuident change    -> Ident.Unscoped.undo_change change
   | Cabbr_level (a, l) -> a.abbr_level <- l
+  | Cundo f           -> f ()
 
 type snapshot = changes ref * int
 let last_snapshot = Local_store.s_ref 0

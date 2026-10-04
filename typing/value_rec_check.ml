@@ -925,11 +925,11 @@ let rec expression : Typedtree.expression -> term_judg =
           list binding_op (let_ :: ands) <<< Dereference;
           case_env body <<< Delay
         ]
-    | Texp_quote e when staging_level exp = !definition_level ->
+    | Texp_quote (e, _) when staging_level exp = !definition_level ->
       list expression (quotation_splices e) <<< Dereference <<< Guard
     | Texp_splice { spl_exp = e } when staging_level exp = !definition_level ->
       expression e <<< Dereference
-    | Texp_quote e | Texp_splice { spl_exp = e } ->
+    | Texp_quote (e, _) | Texp_splice { spl_exp = e } ->
       expression e
     | Texp_unreachable ->
       (*
