@@ -1,0 +1,27 @@
+val allocated : int ref = {contents = 0}
+val released : int ref = {contents = 0}
+val observe : Gc.Memprof.allocation -> unit option = <fun>
+val release : unit -> unit = <fun>
+val _profile : Gc.Memprof.t = <abstr>
+val live : unit -> int = <fun>
+val before : int = 0
+- : unit = ()
+$val s : int = 1
+Line 1:
+Error: Compile-time evaluation of this phrase called exit.
+val unchanged_by_compile_time_parts : bool = true
+val more_after_at_exit : bool = true
+- : unit = ()
+Line 1:
+Error: Compile-time evaluation of this phrase called exit.
+Line 1:
+Error: Compile-time evaluation of this phrase called exit.
+Line 1, characters 10-16:
+1 | let c = $(exit 4);;
+              ^^^^^^
+Error: Compile-time evaluation of this splice called exit.
+
+Domain.at_exit, before
+at_exit, after
+at_exit, during
+at_exit, before

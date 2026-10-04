@@ -37,6 +37,12 @@ val transl_implementation_flambda:
   string -> structure * module_coercion -> Lambda.program
 
 val transl_toplevel_definition: structure -> lambda
+
+val toplevel_phrase_has_compile_time_part: structure -> bool
+
+val transl_toplevel_phrase: structure -> lambda * lambda
+
+val close_toplevel_term: lambda -> lambda
 val transl_package:
       Ident.t option list -> Ident.t -> module_coercion -> lambda
 val transl_store_package:
@@ -46,6 +52,10 @@ val transl_package_flambda:
       Ident.t option list -> module_coercion -> int * lambda
 
 val toplevel_name: Ident.t -> string
+
+val toplevel_macros_name: Ident.t -> string
+
+val toplevel_splice_failed_key: string
 val nat_toplevel_name: Ident.t -> Ident.t * int
 
 val primitive_declarations: Primitive.description list ref

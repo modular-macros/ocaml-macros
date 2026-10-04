@@ -1,0 +1,16 @@
+compile-time part of Reload_lib, version 1
+val first : int * int = (1, 1)
+val run_time_x : unit -> int = <fun>
+$val[..] compile_time_n : unit -> int expr = <fun>
+compile-time part of Reload_lib, version 2
+val second : int * int = (2, 2)
+val earlier : (int * int) * int * int = ((1, 1), 1, 1)
+compile-time part of Reload_lib, version 1
+val third : int * int = (1, 1)
+compile-time part of Reload_lib, version 2
+compile-time part of Reload_user
+val fourth : int * int * int = (2, 2, 20)
+compile-time part of Reload_lib, version 1
+compile-time part of Reload_user
+val fifth : int * int * int = (1, 1, 10)
+

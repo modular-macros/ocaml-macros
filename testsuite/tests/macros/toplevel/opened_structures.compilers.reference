@@ -1,0 +1,8 @@
+a static binding of no name
+a static binding of a wildcard
+a static binding of a submodule
+module N : sig end
+a static binding of a name
+$val x : int = 5
+val y : int = 5
+

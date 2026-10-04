@@ -1,0 +1,9 @@
+Line 1:
+Error: Reference to undefined compilation unit `Lr_missing'
+Hint: This means that the interface of a module is loaded, but its implementation is not.
+      Did you mean to load a compiled implementation of the module 
+      using #load or by passing it as an argument to the toplevel?
+File lr_corrupt.cmo is corrupt or truncated: it is not a readable bytecode object file.
+Exception: Failure "initialization".
+val a : int = 1
+

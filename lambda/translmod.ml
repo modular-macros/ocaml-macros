@@ -692,6 +692,59 @@ let dummy_slots ids next fields =
     (fun id body -> Llet (Alias, Pgenval, id, Lconst const_unit, body))
     ids body
 
+let hole_function params code =
+  let params =
+    match params with
+    | [] -> [ Ident.create_local "*unit*" ]
+    | _ -> params
+  in
+  lfunction ~kind:Curried ~params:(List.map (fun v -> (v, Pgenval)) params)
+    ~return:Pgenval ~body:code ~attr:default_function_attribute
+    ~loc:Loc_unknown
+
+let hole h variables =
+  let sp_code =
+    match variables with
+    | [] ->
+        Lapply { ap_func = Lvar h; ap_args = [ lambda_unit ];
+                 ap_loc = Loc_unknown; ap_tailcall = Default_tailcall;
+                 ap_inlined = Default_inline;
+                 ap_specialised = Default_specialise }
+    | _ -> Lvar h
+  in
+  { sp_code; sp_args = variables; sp_loc = Loc_unknown }
+
+let with_splice_thunks ~ctx ~scopes ?(report = fun _ code -> code)
+      translate =
+  let pending_splices = ref [] in
+  let splice_thunk ctx spl_exp =
+    protect_refs [R (Clflags.native_code, false)] @@ fun () ->
+    in_world ctx Compile_world @@ fun ctx ->
+    Translcore.check_no_objects spl_exp;
+    let captured = Translcore.captured_variables ~ctx ~scopes spl_exp in
+    let roots = Ident.Set.union captured.quoted captured.environments in
+    let originals, fresh_vars, code =
+      Translquote.transl_close_function Location.none roots
+        (fun closing ->
+           Translcore.transl_exp ~ctx:{ ctx with closing } ~scopes spl_exp)
+    in
+    let code = report spl_exp.exp_loc code in
+    let h = Ident.create_local "*splice*" in
+    pending_splices :=
+      (spl_exp.exp_loc, h, hole_function fresh_vars code) :: !pending_splices;
+    hole h originals
+  in
+  let run_time = translate { ctx with splice_source = Some splice_thunk } in
+  let bind_thunks body =
+    let position ((loc : Location.t), _, _) = loc.loc_start.pos_cnum in
+    List.fold_right
+      (fun (_, h, code) body -> Llet (Strict, Pgenval, h, code, body))
+      (List.stable_sort (fun f f' -> Int.compare (position f) (position f'))
+         (List.rev !pending_splices))
+      body
+  in
+  run_time, bind_thunks
+
 let rec compile_functor ~ctx ~scopes mexp coercion root_path loc =
   let functor_params_rev, body, body_path, res_coercion, inline_attribute =
     merge_functors ~scopes mexp coercion root_path
@@ -1828,6 +1881,7 @@ let transl_compile_time_code ?(native = false) ?(run_time = true)
        Lambda.thunk (Ident.create_local "*report*") body]
   in
   let ctx = initial_context () in
+
   let scope = Ident.create_local "*scope*" in
   let size = module_block_size (bound_value_identifiers str.str_type) cc in
   let object_code =
@@ -1878,51 +1932,18 @@ let transl_compile_time_code ?(native = false) ?(run_time = true)
   in
   if not run_time then compile_time_object, None
   else begin
-    let pending_splices = ref [] in
-    let splice_thunk ctx spl_exp =
-      protect_refs [R (Clflags.native_code, false)] @@ fun () ->
-      in_world ctx Compile_world @@ fun ctx ->
-      Translcore.check_no_objects spl_exp;
-      let captured = Translcore.captured_variables ~ctx ~scopes spl_exp in
-      let roots = Ident.Set.union captured.quoted captured.environments in
-      let originals, fresh_vars, code =
-        Translquote.transl_close_function Location.none roots
-          (fun closing ->
-             Translcore.transl_exp ~ctx:{ ctx with closing } ~scopes spl_exp)
-      in
-      let code = static_report spl_exp.exp_loc "this splice" code in
-      let h = Ident.create_local "*splice*" in
-      let params, sp_code =
-        match fresh_vars with
-        | [] ->
-            [ (Ident.create_local "*unit*", Pgenval) ],
-            Lapply { ap_func = Lvar h; ap_args = [ lambda_unit ];
-                     ap_loc = Loc_unknown; ap_tailcall = Default_tailcall;
-                     ap_inlined = Default_inline;
-                     ap_specialised = Default_specialise }
-        | _ -> List.map (fun v -> (v, Pgenval)) fresh_vars, Lvar h
-      in
-      let fn =
-        lfunction ~kind:Curried ~params ~return:Pgenval ~body:code
-          ~attr:default_function_attribute ~loc:Loc_unknown
-      in
-      pending_splices := (spl_exp.exp_loc, h, fn) :: !pending_splices;
-      { sp_code; sp_args = originals; sp_loc = Loc_unknown }
-    in
-    let run_time =
-      let ctx = { ctx with splice_source = Some splice_thunk } in
-      if not native then transl_implementation ~ctx module_name (str, cc)
-      else if Config.flambda then
-        transl_implementation_flambda ~ctx module_name (str, cc)
-      else transl_store_implementation ~ctx module_name (str, cc)
+    let run_time, bind_splice_thunks =
+      with_splice_thunks ~ctx ~scopes
+        ~report:(fun loc code -> static_report loc "this splice" code)
+        (fun ctx ->
+           if not native then transl_implementation ~ctx module_name (str, cc)
+           else if Config.flambda then
+             transl_implementation_flambda ~ctx module_name (str, cc)
+           else transl_store_implementation ~ctx module_name (str, cc))
     in
     let static_id = Ident.create_persistent (module_name ^ "$static") in
     let code =
-      let position ((loc : Location.t), _, _) = loc.loc_start.pos_cnum in
-      List.fold_right
-        (fun (_, h, code) body -> Llet (Strict, Pgenval, h, code, body))
-        (List.stable_sort (fun f f' -> Int.compare (position f) (position f'))
-           (List.rev !pending_splices))
+      bind_splice_thunks
         (Lsequence
            (call_static_support "Static_holes"
               [Translquote.quote_module_holes run_time.code],
@@ -1975,31 +1996,33 @@ let toplevel_name id =
   try Ident.find_same id !aliased_idents
   with Not_found -> Ident.name id
 
-let toploop_getvalue id =
+let toploop_getvalue_key key =
   Lapply{
     ap_loc=Loc_unknown;
     ap_func=Lprim(Pfield (toploop_getvalue_pos, Pointer, Mutable),
                   [Lprim(Pgetglobal toploop_ident, [], Loc_unknown)],
                   Loc_unknown);
-    ap_args=[Lconst(Const_immstring (toplevel_name id))];
+    ap_args=[Lconst(Const_immstring key)];
     ap_tailcall=Default_tailcall;
     ap_inlined=Default_inline;
     ap_specialised=Default_specialise;
   }
 
-let toploop_setvalue id lam =
+let toploop_getvalue id = toploop_getvalue_key (toplevel_name id)
+
+let toploop_setvalue_key key lam =
   Lapply{
     ap_loc=Loc_unknown;
     ap_func=Lprim(Pfield (toploop_setvalue_pos, Pointer, Mutable),
                   [Lprim(Pgetglobal toploop_ident, [], Loc_unknown)],
                   Loc_unknown);
-    ap_args=
-      [Lconst(Const_immstring (toplevel_name id));
-       lam];
+    ap_args=[Lconst(Const_immstring key); lam];
     ap_tailcall=Default_tailcall;
     ap_inlined=Default_inline;
     ap_specialised=Default_specialise;
   }
+
+let toploop_setvalue id lam = toploop_setvalue_key (toplevel_name id) lam
 
 let toploop_setvalue_id id = toploop_setvalue id (Lvar id)
 
@@ -2018,10 +2041,8 @@ let transl_toplevel_item ~ctx ~scopes item =
          Otherwise, the normal compilation would result
          in a Lsequence returning unit. *)
       transl_exp ~ctx ~scopes expr
-  | Tstr_value(_, Macro, _) ->
-      Misc.fatal_error "generators in the toplevel: not implemented"
-  | Tstr_value(_, Static, _) ->
-      Misc.fatal_error "static bindings in the toplevel: not implemented"
+  | Tstr_value(_, (Macro | Static), _) ->
+      Misc.fatal_error "Translmod.transl_toplevel_item"
   | Tstr_value(rec_flag, Value, pat_expr_list) ->
       let idents = let_bound_idents pat_expr_list in
       transl_let ~ctx ~scopes ~in_structure:true rec_flag pat_expr_list
@@ -2131,6 +2152,111 @@ let transl_toplevel_definition ~ctx str =
     str.str_items
 
 (* Compile the initialization code for a packed library *)
+
+let toplevel_macros_name id = Ident.unique_toplevel_name id ^ "$macros"
+
+let toplevel_splice_failed_key = "*splice-failed*"
+
+let toplevel_compile_time_idents = ref Ident.Set.empty
+
+let toplevel_phrase_has_compile_time_part str =
+  Env.get_unit_has_top_level_splice ()
+  || has_compile_time_part str
+  || Mtype.has_macro_components ~expand_aliases:false str.str_final_env
+       (Mty_signature str.str_type)
+
+let transl_toplevel_phrase str =
+  reset_labels ();
+  Translprim.clear_used_primitives ();
+  let scopes = empty_scopes in
+  let env = str.str_final_env in
+  let ctx = initial_context () in
+  let run_time_idents, compile_time_idents =
+    List.fold_right
+      (fun item (run, compile) ->
+         match item with
+         | Sig_value (id, vd, _) ->
+             begin match vd.val_kind with
+             | Val_prim _ -> run, compile
+             | _ ->
+                 if vd.val_macro = Static then run, id :: compile
+                 else if vd.val_staging_level < 0 then begin
+                   set_toplevel_unique_name id;
+                   id :: run, id :: compile
+                 end else id :: run, compile
+             end
+         | Sig_typext (id, _, _, _) ->
+             set_toplevel_unique_name id;
+             id :: run, compile
+         | Sig_module (id, Mp_present, md, _, _) ->
+             set_toplevel_unique_name id;
+             id :: run,
+             (if Mtype.has_macro_components env md.md_type
+              then id :: compile else compile)
+         | Sig_class (id, _, _, _) ->
+             set_toplevel_unique_name id;
+             id :: run, compile
+         | Sig_module (_, Mp_absent, _, _, _)
+         | Sig_type _ | Sig_modtype _ | Sig_class_type _ -> run, compile)
+      str.str_type ([], [])
+  in
+  let report loc code =
+    let exn = Ident.create_local "exn" in
+    Ltrywith
+      (code, exn,
+       Lsequence
+         (Lapply { ap_func = toploop_getvalue_key toplevel_splice_failed_key;
+                   ap_args = [Translquote.const (loc : Location.t)];
+                   ap_loc = Loc_unknown; ap_tailcall = Default_tailcall;
+                   ap_inlined = Default_inline;
+                   ap_specialised = Default_specialise },
+          Lprim (Praise Raise_reraise, [Lvar exn], Loc_unknown)))
+  in
+  let run_term, bind_splice_thunks =
+    with_splice_thunks ~ctx ~scopes ~report
+      (fun ctx ->
+         Translobj.transl_label_init (fun () ->
+           match str.str_items with
+           | [ { str_desc =
+                   ( Tstr_eval (expr, _)
+                   | Tstr_value (Nonrecursive, Value,
+                                 [ { vb_pat = { pat_desc = Tpat_any };
+                                     vb_expr = expr } ]) ) } ] ->
+               transl_exp ~ctx ~scopes expr
+           | _ ->
+               transl_struct ~ctx ~scopes Loc_unknown [] Tcoerce_none None str
+                 ~cont:(fun _ ->
+                   make_sequence toploop_setvalue_id run_time_idents)))
+  in
+  let build = bind_splice_thunks (Translquote.quote_module_holes run_term) in
+  let static =
+    in_world ctx Compile_world @@ fun ctx ->
+      transl_struct ~ctx ~scopes Loc_unknown [] Tcoerce_none None str
+        ~cont:(fun _ ->
+          Lsequence
+            (make_sequence
+               (fun id ->
+                  toploop_setvalue_key (toplevel_macros_name id) (Lvar id))
+               compile_time_idents,
+             build))
+  in
+  let static =
+    Ident.Set.fold
+      (fun id lam ->
+         let value =
+           if Ident.Set.mem id !toplevel_compile_time_idents
+           then toploop_getvalue_key (toplevel_macros_name id)
+           else
+             Misc.fatal_errorf "Translmod.transl_toplevel_phrase: %a"
+               Ident.print id
+         in
+         Llet (Strict, Pgenval, id, value, lam))
+      (free_variables static) static
+  in
+  toplevel_compile_time_idents :=
+    List.fold_left (fun s id -> Ident.Set.add id s)
+      !toplevel_compile_time_idents compile_time_idents;
+  static, run_term
 
 let get_component = function
     None -> Lconst const_unit
@@ -2298,5 +2424,6 @@ let reset () =
   transl_store_subst := Ident.Map.empty;
   hole_variables := Ident.Map.empty;
   aliased_idents := Ident.empty;
+  toplevel_compile_time_idents := Ident.Set.empty;
   Env.reset_required_globals ();
   Translprim.clear_used_primitives ()

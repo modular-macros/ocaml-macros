@@ -111,11 +111,71 @@ let load_lambda ppf lam =
 let pr_item =
   Out_type.print_items
     (fun env -> function
-      | Sig_value(id, {val_kind = Val_reg; val_type}, _) ->
-          Some (outval_of_value env (getvalue (Translmod.toplevel_name id))
-                  val_type)
+      | Sig_value(id, ({val_kind = Val_reg; val_type} as vd), _) ->
+          let name =
+            match vd.val_macro with
+            | Asttypes.Static -> Translmod.toplevel_macros_name id
+            | Asttypes.Value | Asttypes.Macro -> Translmod.toplevel_name id
+          in
+          Some (outval_of_value env (getvalue name) val_type)
       | _ -> None
     )
+
+exception Compile_time_eval_raised of Location.t option * exn
+
+exception Compile_time_eval_exited of Location.t option
+
+let () =
+  let at_phrase = function
+    | Some loc -> loc
+    | None -> Location.in_file !Location.input_name
+  in
+  Location.register_error_of_exn
+    (function
+      | Compile_time_eval_raised (splice, exn) ->
+          Some
+            (Location.errorf ~loc:(at_phrase splice) "%s"
+               (Compile_time_failure.message
+                  (if splice = None then "this phrase" else "this splice")
+                  exn))
+      | Compile_time_eval_exited splice ->
+          Some
+            (Location.errorf ~loc:(at_phrase splice)
+               "Compile-time evaluation of %s called %a."
+               (if splice = None then "this phrase" else "this splice")
+               Style.inline_code "exit")
+      | _ -> None)
+
+exception Exit_called
+
+let catching_exit f =
+  let called = ref false in
+  let domain_local_at_exit = !do_domain_local_at_exit in
+  do_domain_local_at_exit := (fun () -> called := true; raise Exit_called);
+  let result =
+    Fun.protect
+      ~finally:(fun () -> do_domain_local_at_exit := domain_local_at_exit)
+      f
+  in
+  result, !called
+
+let run_static_lambda ppf slam =
+  let splice = ref None in
+  setvalue Translmod.toplevel_splice_failed_key
+    (Obj.repr (fun (loc : Location.t) -> splice := Some loc));
+  match catching_exit (fun () -> load_lambda ppf slam) with
+  | _, true -> raise (Compile_time_eval_exited !splice)
+  | Result holes, false -> (Obj.obj holes : Lambda.lambda array)
+  | Exception Sys.Break, false -> raise Sys.Break
+  | Exception exn, false -> raise (Compile_time_eval_raised (!splice, exn))
+
+let translate_phrase ppf str =
+  if not (Translmod.toplevel_phrase_has_compile_time_part str) then
+    Translmod.transl_toplevel_definition str
+  else
+    let static, term = Translmod.transl_toplevel_phrase str in
+    Translmod.close_toplevel_term
+      (Translquote.fill_holes term (run_static_lambda ppf static))
 
 (* Execute a toplevel phrase *)
 
@@ -123,12 +183,18 @@ let execute_phrase print_outcome ppf phr =
   match phr with
   | Ptop_def sstr ->
       let oldenv = !toplevel_env in
+      Env.set_unit_has_top_level_splice false;
       let (str, sg', newenv) = typecheck_phrase ppf oldenv sstr in
-      let lam = Translmod.transl_toplevel_definition str in
+      let initial_bindings = !toplevel_value_bindings in
+      let lam = translate_phrase ppf str in
       Warnings.check_fatal ();
       begin try
         toplevel_env := newenv;
         let res = load_lambda ppf lam in
+        begin match res with
+        | Result _ -> ()
+        | Exception _ -> toplevel_value_bindings := initial_bindings
+        end;
         let out_phr =
           match res with
           | Result v ->
@@ -240,7 +306,45 @@ let load_compunit ic filename ppf compunit =
     raise Load_failed
   end
 
-let rec load_file recursive ppf name =
+let report_corrupt ppf name =
+  fprintf ppf
+    "File %s is corrupt or truncated: it is not a readable bytecode \
+     object file.@." name;
+  false
+
+let is_twin name = Filename.check_suffix name "$macros"
+
+type load = {
+  mutable given_file : string;
+  mutable current : String.Set.t;
+  mutable twins_loaded : String.Set.t;
+}
+
+let make_current load filename names =
+  load.given_file <- filename;
+  load.current <-
+    String.Set.of_list (List.map (fun name -> name ^ "$macros") names)
+
+let loads load n =
+  let loaded =
+    Symtable.is_global_defined (Symtable.Global.Glob_compunit (Compunit n))
+  in
+  if is_twin n then
+    not (String.Set.mem n load.twins_loaded)
+    && (String.Set.mem n load.current || not loaded)
+  else not loaded
+
+let unit_file load n =
+  let file = n ^ ".cmo" in
+  let beside =
+    if not (String.Set.mem n load.current) then []
+    else if Filename.basename load.given_file = load.given_file then [""]
+    else [Filename.dirname load.given_file]
+  in
+  try Some (Misc.find_in_path_normalized beside file) with Not_found ->
+  try Some (Load_path.find_normalized file) with Not_found -> None
+
+let rec load_file_for load ~given recursive ppf name =
   let filename =
     try Some (Load_path.find name) with Not_found -> None
   in
@@ -250,26 +354,40 @@ let rec load_file recursive ppf name =
       let ic = open_in_bin filename in
       Misc.try_finally
         ~always:(fun () -> close_in ic)
-        (fun () -> really_load_file recursive ppf name filename ic)
+        (fun () -> really_load_file load ~given recursive ppf name filename ic)
 
-and really_load_file recursive ppf name filename ic =
-  let buffer = really_input_string ic (String.length Config.cmo_magic_number) in
+and load_macros_twin load ppf compunit_name =
+  let name = Symtable.Compunit.name compunit_name in
+  let twin = name ^ "$macros" in
+  if not (is_twin name) && loads load twin then
+    match unit_file load twin with
+    | None -> ()
+    | Some file ->
+        if not (load_file_for load ~given:false true ppf file)
+        then raise Load_failed
+
+and really_load_file load ~given recursive ppf name filename ic =
   try
+    let buffer =
+      really_input_string ic (String.length Config.cmo_magic_number)
+    in
     if buffer = Config.cmo_magic_number then begin
       let compunit_pos = input_binary_int ic in  (* Go to descriptor *)
       seek_in ic compunit_pos;
       let cu : compilation_unit = input_value ic in
+      let n = Symtable.Compunit.name cu.cu_name in
+      if given then make_current load filename [n];
+      if is_twin n then
+        load.twins_loaded <- String.Set.add n load.twins_loaded;
       if recursive then
         List.iter
           (fun (reloc, _) -> match reloc with
-            | Reloc_getcompunit cu
-              when not (Symtable.is_global_defined
-                (Symtable.Global.Glob_compunit cu)) ->
-                let file = (Symtable.Compunit.name cu) ^ ".cmo" in
-                begin match Load_path.find_normalized file with
-                | exception Not_found -> ()
-                | file ->
-                    if not (load_file recursive ppf file) then raise Load_failed
+            | Reloc_getcompunit (Compunit req) when loads load req ->
+                begin match unit_file load req with
+                | None -> ()
+                | Some file ->
+                    if not (load_file_for load ~given:false recursive ppf file)
+                    then raise Load_failed
                 end
             | Reloc_getcompunit _
             | Reloc_literal _ | Reloc_getpredef _ | Reloc_setcompunit _
@@ -277,6 +395,7 @@ and really_load_file recursive ppf name filename ic =
           )
           cu.cu_reloc;
       load_compunit ic filename ppf cu;
+      load_macros_twin load ppf cu.cu_name;
       true
     end else
       if buffer = Config.cma_magic_number then begin
@@ -293,13 +412,31 @@ and really_load_file recursive ppf name filename ic =
                 name reason;
               raise Load_failed)
           lib.lib_dllibs;
+        let names =
+          List.map (fun cu -> Symtable.Compunit.name cu.cu_name) lib.lib_units
+        in
+        if given then make_current load filename names;
+        load.twins_loaded <-
+          String.Set.union load.twins_loaded
+            (String.Set.of_list (List.filter is_twin names));
         List.iter (load_compunit ic filename ppf) lib.lib_units;
+        List.iter (fun cu -> load_macros_twin load ppf cu.cu_name)
+          lib.lib_units;
         true
       end else begin
         fprintf ppf "File %s is not a bytecode object file.@." name;
         false
       end
-  with Load_failed -> false
+  with
+  | Load_failed -> false
+  | End_of_file | Failure _ | Sys_error _ -> report_corrupt ppf name
+
+let load_file recursive ppf name =
+  let load =
+    { given_file = ""; current = String.Set.empty;
+      twins_loaded = String.Set.empty }
+  in
+  load_file_for load ~given:true recursive ppf name
 
 let init () =
   let crc_intfs = Symtable.init_toplevel() in

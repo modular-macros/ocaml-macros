@@ -1,0 +1,6 @@
+type t = K | U of t
+$val is_u : t expr -> (t expr -> 'a expr) -> 'a expr -> 'a expr = <fun>
+val f : t -> t = <fun>
+val depth : t -> int = <fun>
+- : int list = [0; 0; 1; 2]
+

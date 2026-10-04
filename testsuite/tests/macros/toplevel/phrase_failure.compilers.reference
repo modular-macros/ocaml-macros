@@ -1,0 +1,11 @@
+$val x : string = "before"
+Line 1:
+Error: Compile-time evaluation of this phrase raised Failure("at compile time").
+val a : string = "before"
+Line 1:
+Error: Compile-time evaluation of this phrase raised Stdlib.Exit.
+Line 1, characters 19-20:
+1 | let b = $(Expr.int y);;
+                       ^
+Error: Unbound value y
+
