@@ -1,0 +1,48 @@
+File "generative_paths.ml", line 1:
+Error: The unit Gp_abstract_module_type cannot be used by compile-time code (-static-use):
+       it chooses the representation of a type when it is initialized,
+       by a first-class module that it unpacks at the top level of its structure.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gp_abstract_module_type.cmo, given as an object, is loaded whole,
+       and holds it.
+File "generative_paths.ml", line 1:
+Error: The unit Gp_alias_then_type cannot be used by compile-time code (-static-use):
+       it chooses the representation of a type when it is initialized,
+       by a first-class module that it unpacks at the top level of its structure.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gp_alias_then_type.cmo, given as an object, is loaded whole,
+       and holds it.
+File "generative_paths.ml", line 1:
+Error: The unit Gp_local_arguments cannot be used by compile-time code (-static-use):
+       it chooses the representation of a type when it is initialized,
+       by a first-class module that it unpacks at the top level of its structure.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gp_local_arguments.cmo, given as an object, is loaded whole,
+       and holds it.
+File "generative_paths.ml", line 1:
+Error: The unit Gp_alias_hidden_client cannot be used by compile-time code (-static-use):
+       it chooses the representation of a type when it is initialized,
+       by applying the functor Gp_alias_hidden.G, whose body unpacks a first-class module.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gp_alias_hidden_client.cmo, given as an object, is loaded whole,
+       and holds it.
+File "generative_paths.ml", line 1:
+Error: The unit Gp_fixpoint_c cannot be used by compile-time code (-static-use):
+       it chooses the representation of a type when it is initialized,
+       by applying the functor Gp_fixpoint_b.G, whose body unpacks a first-class module.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gp_fixpoint_c.cmo, given as an object, is loaded whole,
+       and holds it.
+File "generative_paths.ml", line 1:
+Error: The unit Gp_spliced_choosing cannot be used by compile-time code (-static-use):
+       it chooses the representation of a type when it is initialized,
+       by a first-class module that it unpacks at the top level of its structure.
+       Compile-time code would run an instance of the unit of its own,
+       whose types may differ from those of the program's.
+       The file lib/gp_spliced_choosing.cmo, given as an object, is loaded whole,
+       and holds it.

@@ -1,0 +1,14 @@
+external id : int -> int = "%identity"
+$val s : int = 3
+val a : int = 3
+$val t : int = 4
+external succ' : int -> int = "%succint"
+val b : int = 2
+val c : int = 5
+module N : sig type t = int val x : int module I : sig end end
+$val m : int = 2
+$val m2 : int = 1
+module type E = sig end
+$val p : (module E) = <module>
+val d : int = 3
+

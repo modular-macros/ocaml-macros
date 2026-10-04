@@ -48,7 +48,8 @@ type error =
 
 exception Error of Location.t * error
 
-let in_compile_world ctx = ctx.world = Compile_world
+let true_compile_world ctx = ctx.world = Compile_world
+let in_compile_world ctx = true_compile_world ctx && not ctx.single_block
 let in_run_world ctx = not (in_compile_world ctx)
 
 let in_world ctx world f = f { ctx with world }
@@ -65,27 +66,88 @@ let compile_time_coercion ~ctx env mty cc =
 let unit_compile_time_coercion ~ctx str cc =
   compile_time_coercion ~ctx str.str_final_env (Mty_signature str.str_type) cc
 
+let compile_time_code_has_block env path =
+  List.mem (-1) (Env.module_shifts env path)
+
+let rec block_by_type loc env mty part =
+  match Env.scrape_alias env mty with
+  | Mty_signature sg ->
+      let has_part = Mtype.has_macro_components env mty in
+      let env =
+        List.fold_left
+          (fun env item ->
+             match item with
+             | Sig_module (id, pres, md, _, _) ->
+                 Env.add_module_declaration ~check:false id pres md env
+             | Sig_modtype (id, decl, _) -> Env.add_modtype id decl env
+             | Sig_value _ | Sig_type _ | Sig_typext _
+             | Sig_class _ | Sig_class_type _ -> env)
+          env sg
+      in
+      let part, bind =
+        match part with
+        | Lvar _ -> part, Fun.id
+        | _ ->
+            let id = Ident.create_local "let" in
+            Lvar id, (fun block -> Llet (Strict, Pgenval, id, part, block))
+      in
+      let read pos =
+        if has_part
+        then Lprim (Pfield (pos, Pointer, Mutable), [part], loc)
+        else lambda_unit
+      in
+      let member pos = function
+        | Sig_module (_, _, md, _, _) ->
+            (match block_by_type loc env md.md_type (read pos) with
+             | Some block -> true, block
+             | None -> false, read pos)
+        | Sig_value (_, vd, _) when Types.val_serving_level vd < 0 ->
+            false, read pos
+        | Sig_typext (_, ext, _, _) when ext.ext_static -> false, read pos
+        | _ -> false, lambda_unit
+      in
+      let members =
+        List.mapi member (List.filter Includemod.is_runtime_component sg)
+      in
+      if has_part && not (List.exists fst members) then None
+      else
+        let block =
+          Lprim (Pmakeblock (0, Immutable, None), List.map snd members, loc)
+        in
+        Some (if has_part then bind block else block)
+  | _ -> None
+
 let rec transl_module_path ~ctx loc env path =
-  if not (in_compile_world ctx) then Lambda.transl_module_path loc env path
+  let compile_world =
+    true_compile_world ctx && not (Translcore.in_quotation ctx)
+  in
+  if not compile_world
+     || (ctx.single_block && compile_time_code_has_block env path)
+  then Lambda.transl_module_path loc env path
   else
     match Env.find_module path env with
     | exception Not_found -> Lconst const_unit
     | md ->
-        if not (Mtype.has_macro_components env md.md_type)
-        then Lconst const_unit
-        else
-          let rec named mty =
-            match mty with
-            | Mty_alias p ->
-                (match Env.find_module p env with
-                 | md -> named md.md_type
-                 | exception Not_found -> mty)
-            | _ -> mty
-          in
-          let mty = named md.md_type in
-          if Mtype.has_macro_components ~expand_aliases:false env mty
-          then transl_module_macros_path loc env path
-          else block_of_aliases ~ctx loc env mty
+        let part =
+          if not (Mtype.has_macro_components env md.md_type)
+          then Lconst const_unit
+          else
+            let rec named mty =
+              match mty with
+              | Mty_alias p ->
+                  (match Env.find_module p env with
+                   | md -> named md.md_type
+                   | exception Not_found -> mty)
+              | _ -> mty
+            in
+            let mty = named md.md_type in
+            if Mtype.has_macro_components ~expand_aliases:false env mty
+            then transl_module_macros_path loc env path
+            else block_of_aliases ~ctx loc env mty
+        in
+        if ctx.single_block then
+          Option.value (block_by_type loc env md.md_type part) ~default:part
+        else part
 
 and block_of_aliases ~ctx loc env mty =
   match Mtype.scrape env mty with
@@ -1172,10 +1234,15 @@ and transl_struct_item ~ctx ~scopes fields rootpath item next =
   | Tstr_attribute _ ->
       next fields
 
-(* Update forward declaration in Translcore *)
 let _ =
-  Translcore.transl_module := transl_module;
-  Translcore.transl_struct_item := transl_struct_item
+  Translcore.transl_module :=
+    (fun ~ctx ~scopes cc rootpath mexp ->
+       transl_module ~ctx:{ ctx with single_block = true } ~scopes cc
+         rootpath mexp);
+  Translcore.transl_struct_item :=
+    (fun ~ctx ~scopes fields rootpath item next ->
+       transl_struct_item ~ctx:{ ctx with single_block = true } ~scopes
+         fields rootpath item next)
 
 (* Introduce dependencies on modules referenced only by "external". *)
 

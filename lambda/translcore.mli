@@ -32,6 +32,7 @@ type macro_env =
 
 type context =
   { world : world;
+    single_block : bool;
     quotation_depth : int;
     macro_env : macro_env option;
     splice_source : (context -> expression -> lambda_splice) option;

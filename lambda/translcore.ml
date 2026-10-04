@@ -45,7 +45,14 @@ let check_no_objects ?(anywhere = false) (e : Typedtree.expression) =
      | _ -> ());
     Tast_iterator.default_iterator.expr iter e
   in
-  let iter = { Tast_iterator.default_iterator with expr } in
+  let structure_item iter (item : Typedtree.structure_item) =
+    (match item.str_desc with
+     | Tstr_class _ when staged item.str_env ->
+         raise (Error (item.str_loc, Objects_in_staged_code))
+     | _ -> ());
+    Tast_iterator.default_iterator.structure_item iter item
+  in
+  let iter = { Tast_iterator.default_iterator with expr; structure_item } in
   iter.expr iter e
 
 let use_dup_for_constant_mutable_arrays_bigger_than = 4
@@ -61,6 +68,7 @@ type macro_env =
 
 type context =
   { world : world;
+    single_block : bool;
     quotation_depth : int;
     macro_env : macro_env option;
     splice_source : (context -> expression -> lambda_splice) option;
@@ -72,6 +80,7 @@ type context =
 
 let initial_context () =
   { world = Run_world;
+    single_block = false;
     quotation_depth = 0;
     macro_env = None;
     splice_source = None;
