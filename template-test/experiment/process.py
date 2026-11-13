@@ -1,4 +1,3 @@
-import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -216,49 +215,12 @@ def process(run: str) -> None:
     write(run, "summary", summarise(clean, bytecode, rebuild))
 
 
-# Targets: the rebuilds' edits, chosen from the clean builds' sites
-
-def find_struct_line(file: Path, line: int) -> int | None:
-    lines = file.read_text().splitlines()
-    for i in range(line - 1, min(line + 30, len(lines))):  # long parameter signatures
-        if re.search(r"\bstruct\s*$", lines[i]):
-            return i + 1
-    return None
-
-STALE = {"Graph__Util.OTProduct", "Graph__Util.HTProduct"}
-
-
-def print_targets(run: str, package: str, k: int) -> None:
-    root = EXPERIMENT / load(run, "packages").set_index("package").at[package, "root"]
-    sites = load(run, "clean-sites")
-    sites = sites[(sites["package"] == package) & (sites["config"] == "templated")]
-    modules = load(run, "modules")
-    tests = modules[(modules["package"] == package) & (modules["test"] == "true")]["module"]
-    tests = set(tests.str[0].str.upper() + tests.str[1:])
-    applications = sites[sites["role"] == "application"]["name"].value_counts()
-    found = []
-    definitions = sites[(sites["role"] == "definition") & (sites["kind"] == "template")
-                        & ~sites["module"].isin(tests)]
-    for _, d in definitions.iterrows():
-        source = d["file"].replace(".pp.ml", ".ml")  # ppx output names its source
-        interface = (root / source).with_suffix(".mli")  # else any edit may change the .cmi
-        if (applications.get(d["name"], 0) and (root / source).exists() and interface.exists()
-                and d["name"] not in STALE):
-            line = find_struct_line(root / source, int(d["line"]))
-            if line is not None:
-                found.append((applications[d["name"]], d["name"], source, line))
-    for _, name, source, line in sorted(found, key=lambda f: -f[0])[:k]:
-        print(name, source, line, sep="\t")
-
-
 def main() -> None:
     match sys.argv[1:]:
-        case ["targets", run, package, k]:
-            print_targets(run, package, int(k))
         case [run]:
             process(run)
         case _:
-            sys.exit("usage: process.py (RUN | targets RUN PACKAGE K)")
+            sys.exit("usage: process.py RUN")
 
 
 if __name__ == "__main__":

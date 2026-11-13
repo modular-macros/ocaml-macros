@@ -4,8 +4,8 @@ set -euo pipefail
 experiment=$(cd "$(dirname "$0")" && pwd)
 measure=$experiment/measure
 logs=$experiment/logs
-reps=$1 k=$2
-shift 2
+reps=$1
+shift
 run=$(date +%Y-%m-%dT%H-%M)
 manifest=$logs/$run
 mkdir -p "$logs" "$manifest-lists"
@@ -66,8 +66,8 @@ edited=
 restore() { if [ -n "$edited" ]; then mv "$edited.orig" "$edited"; edited=; fi; }
 trap restore EXIT
 for package in "$@"; do
-  uv run --project "$experiment" python "$experiment/process.py" targets "$run" "$package" "$k" \
-    > "$manifest-lists/$package.targets.txt"
+  awk -F'\t' -v p="$package" 'NR > 1 && $1 == p { print $2 "\t" $3 "\t" $4 }' \
+    "$experiment/targets.tsv" > "$manifest-lists/$package.targets.txt"
 done
 for rep in $(seq 0 $((reps - 1))); do
   for package in "$@"; do
