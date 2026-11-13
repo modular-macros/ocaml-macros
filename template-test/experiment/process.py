@@ -224,6 +224,8 @@ def find_struct_line(file: Path, line: int) -> int | None:
             return i + 1
     return None
 
+STALE = {"Graph__Util.OTProduct", "Graph__Util.HTProduct"}
+
 
 def print_targets(run: str, package: str, k: int) -> None:
     root = EXPERIMENT / load(run, "packages").set_index("package").at[package, "root"]
@@ -239,7 +241,8 @@ def print_targets(run: str, package: str, k: int) -> None:
     for _, d in definitions.iterrows():
         source = d["file"].replace(".pp.ml", ".ml")  # ppx output names its source
         interface = (root / source).with_suffix(".mli")  # else any edit may change the .cmi
-        if applications.get(d["name"], 0) and (root / source).exists() and interface.exists():
+        if (applications.get(d["name"], 0) and (root / source).exists() and interface.exists()
+                and d["name"] not in STALE):
             line = find_struct_line(root / source, int(d["line"]))
             if line is not None:
                 found.append((applications[d["name"]], d["name"], source, line))
