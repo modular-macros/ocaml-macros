@@ -4,11 +4,11 @@ type site = { modname : string; name : string; kind : Asttypes.functor_kind; fil
 
 type t = { path : string; modname : string; definitions : site list; applications : site list }
 
-let name_of_path modname path =
-  match String.split_on_char '.' (Path.name path) with
-  | lib :: m :: rest when String.ends_with ~suffix:"__" lib -> String.concat "." ((lib ^ m) :: rest)
-  | parts when Ident.global (Path.head path) -> String.concat "." parts
-  | parts -> String.concat "." (modname :: parts)
+(* The module PATH names in ENV, through any aliases, qualified by its compilation unit. *)
+let name_of_path modname env path =
+  let path = Env.normalize_module_path None (Envaux.env_of_only_summary env) path in
+  let parts = String.split_on_char '.' (Path.name path) in
+  String.concat "." (if Ident.global (Path.head path) then parts else modname :: parts)
 
 let rec path_of me =
   match me.mod_desc with
@@ -47,7 +47,8 @@ let scan modname file (structure : structure) =
      | Tmod_apply (app, funct, _, _) | Tmod_apply_unit (app, funct) ->
          Option.iter (fun path ->
              let kind = application_kind app in
-             applications := mk_site (name_of_path modname path) kind me.mod_loc :: !applications)
+             let name = name_of_path modname funct.mod_env path in
+             applications := mk_site name kind me.mod_loc :: !applications)
            (path_of funct)
      | _ -> ());
     Tast_iterator.default_iterator.module_expr it me
@@ -58,6 +59,17 @@ let scan modname file (structure : structure) =
 
 let read path =
   let cmt = Cmt_format.read_cmt path in
+  (* dune records its build directory as /workspace_root; this program runs in that directory. *)
+  let local dir =
+    let root = cmt.cmt_builddir in
+    if String.starts_with ~prefix:root dir then
+      "." ^ String.sub dir (String.length root) (String.length dir - String.length root)
+    else dir
+  in
+  let { Load_path.visible; hidden } = cmt.cmt_loadpath in
+  Load_path.init ~auto_include:Load_path.no_auto_include ~visible:(List.map local visible)
+    ~hidden:(List.map local hidden);
+  Envaux.reset_cache ();
   let modname = cmt.cmt_modname in
   let definitions, applications =
     match cmt.cmt_annots with

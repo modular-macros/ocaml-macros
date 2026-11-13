@@ -139,8 +139,9 @@ def sum_test_bytecode(observations: Observations, test_objects: pd.DataFrame) ->
 
 def mark_sites_of_package(observations: Observations) -> pd.DataFrame:
     units = observations.units.rename(columns={"module": "callee_module"}).drop_duplicates()
-    sites = observations.sites.assign(
-        callee_module=observations.sites["name"].str.split(".").str[0])
+    # Each executable has its own .cmt of a module it shares with another.
+    sites = observations.sites.drop_duplicates()
+    sites = sites.assign(callee_module=sites["name"].str.split(".").str[0])
     sites = sites.merge(units.assign(of_package=True), how="left",
                         on=["package", "config", "callee_module"])
     modules = observations.modules
