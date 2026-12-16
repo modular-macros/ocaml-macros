@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How MacoCaml compiles one unit</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+
+<header class="top">
+  <h1>How MacoCaml compiles one unit</h1>
+
+</header>
+
+<main class="diagram" id="diagram">
+  <div class="diagram-top">
+    <div class="chooser">
+      <label for="example">Example</label>
+      <select id="example"></select>
+    </div>
+    <ul class="key" aria-label="Key">
+      <li><span class="swatch process" aria-hidden="true"></span>a process</li>
+      <li><span class="swatch source" aria-hidden="true"></span>a source file or an interface</li>
+      <li><span class="swatch ctime" aria-hidden="true"></span>a file of compile-time code</li>
+      <li><span class="swatch runtime" aria-hidden="true"></span>a file of run-time code</li>
+      <li><span class="swatch temporary" aria-hidden="true"></span>a temporary file</li>
+      <li><span class="swatch kept" aria-hidden="true"></span>compilation products</li>
+      <li><code class="key-placeholder" id="key-placeholder"></code>placeholder (any value)</li>
+      <li><svg class="key-arrow" viewBox="0 0 40 26" aria-hidden="true"><rect class="k-file" x="12" y="1" width="16" height="7"/><path d="M20 9 V16"/><path class="k-head" d="M16.5 15 L20 20 L23.5 15 Z"/><rect class="k-process" x="8" y="20" width="24" height="6" rx="3"/></svg>reads</li>
+      <li><svg class="key-arrow" viewBox="0 0 40 26" aria-hidden="true"><rect class="k-process" x="8" y="0" width="24" height="6" rx="3"/><path d="M20 6 V13"/><path class="k-head" d="M16.5 12 L20 17 L23.5 12 Z"/><rect class="k-file" x="12" y="18" width="16" height="7"/></svg>writes</li>
+      <li><svg class="key-arrow" viewBox="0 0 40 26" aria-hidden="true"><rect class="k-process" x="0" y="10" width="12" height="6" rx="3"/><path d="M12 13 H22"/><path class="k-head" d="M21 9.5 L27 13 L21 16.5 Z"/><rect class="k-process" x="28" y="10" width="12" height="6" rx="3"/></svg>starts</li>
+    </ul>
+  </div>
+
+  <section class="band" id="band-compile" aria-labelledby="band-compile-title">
+    <div class="band-head">
+      <h2 id="band-compile-title">Compiling <code>m.ml</code></h2>
+      <code class="command">ocamlc -c m.ml</code>
+    </div>
+    <p class="stale-note" id="stale-note" hidden>Out of date: these programs are from the last
+    text that compiled.</p>
+    <div class="flow" id="flow">
+      <div class="source-anchor" id="source-anchor" aria-hidden="true"></div>
+      <section class="box box-file source" id="box-source" aria-labelledby="box-source-name">
+        <div class="box-head">
+          <code class="name" id="box-source-name">m.ml</code>
+          <button type="button" id="edit-toggle" aria-pressed="false" hidden>Edit the source</button>
+        </div>
+        <div id="editor"></div>
+        <div class="after-editor">
+          <p id="status" role="status"></p>
+          <button type="button" id="reset" disabled>Back to the unmodified example</button>
+          <div id="placeless" role="status"></div>
+        </div>
+      </section>
+      <section class="box process compiler-arm" id="box-compiler" aria-labelledby="compiler-name">
+        <div class="box-head"><span class="process-name" id="compiler-name">the compiler</span><code class="command">ocamlc -c m.ml</code></div>
+      </section>
+      <div class="compiler-part" id="compiler-spine" aria-hidden="true"></div>
+      <div class="compiler-part" id="compiler-lower" aria-hidden="true"></div>
+      <div class="tray" id="tray"></div>
+      <div class="tray-head" id="tray-head">compilation products</div>
+      <section class="box box-file ctime" id="box-object" data-part="macros">
+        <div class="box-head"><code class="name">m$macros.cmo</code><span class="role">the compile-time object</span><span class="role when-none">not made</span><span class="product-mark when-kept">compilation product</span><button type="button" class="count next-place" hidden disabled></button></div>
+        <div class="box-body"></div>
+      </section>
+      <section class="box box-file ctime temporary" id="box-static" data-part="static">
+        <div class="box-head"><code class="name">m$static.cmo</code><span class="role">the static program</span><span class="role when-none">not made</span><button type="button" class="count next-place" hidden disabled></button></div>
+        <div class="box-body"></div>
+      </section>
+      <section class="box process" id="box-runner">
+        <div class="box-head"><span class="process-name">the runner</span><code class="command">ocamlrun staticrun</code></div>
+      </section>
+      <section class="box box-file runtime temporary" id="box-holes" data-part="holes">
+        <div class="box-head"><code class="name">m$static.holes</code><span class="role">the contents of the holes</span><button type="button" class="count next-place" hidden disabled></button></div>
+        <div class="box-body"></div>
+      </section>
+      <section class="box box-file runtime" id="box-runtime" data-part="runtime">
+        <div class="box-head"><code class="name">m.cmo</code><span class="role">the run-time program</span><button type="button" class="count next-place" hidden disabled></button></div>
+        <div class="box-body"></div>
+      </section>
+      <section class="box box-file source" id="box-interface">
+        <div class="box-head"><code class="name">m.cmi</code><span class="role">the interface</span></div>
+        <div class="box-body"></div>
+      </section>
+      <svg class="arrows" id="arrows" aria-hidden="true"></svg>
+      <div class="arrow-labels" id="arrow-labels" aria-hidden="true"></div>
+    </div>
+    <div class="results" id="runs-compile"></div>
+  </section>
+
+  <div class="later-bands">
+    <section class="band compact" id="band-client" aria-labelledby="band-client-title">
+      <div class="band-head"><h2 id="band-client-title">Compiling a client of the unit</h2></div>
+      <div class="flow-small client" id="flow-client">
+        <section class="box box-file ctime" id="box-loaded"><div class="box-head"><code class="name">m$macros.cmo</code><span class="role when-kept">the compile-time object</span><span class="role when-unkept">not kept</span><span class="role when-none">not made</span></div></section>
+        <section class="box process" id="box-client-compiler"><div class="box-head"><span class="process-name">the compiler</span></div><p class="process-what">compiling a client of the unit</p></section>
+        <section class="box process" id="box-client-runner"><div class="box-head"><span class="process-name">the runner</span></div></section>
+        <svg class="arrows" id="arrows-client" aria-hidden="true"></svg>
+        <div class="arrow-labels" id="arrow-labels-client" aria-hidden="true"></div>
+      </div>
+      <div class="results" id="runs-client"></div>
+    </section>
+    <section class="band compact" id="band-run" aria-labelledby="band-run-title">
+      <div class="band-head"><h2 id="band-run-title">Linking and running</h2></div>
+      <div class="flow-small run" id="flow-run">
+        <section class="box box-file runtime" id="box-linked"><div class="box-head"><code class="name">m.cmo</code><span class="role">the run-time program</span></div></section>
+        <section class="box process" id="box-linker"><div class="box-head"><span class="process-name">the linker</span></div><p class="process-what"><code class="command">ocamlc -o program … m.cmo</code></p></section>
+        <section class="box box-file runtime" id="box-program"><div class="box-head"><code class="name">program</code><span class="role">the executable</span></div></section>
+        <section class="box process" id="box-run"><div class="box-head"><code class="process-name command">./program</code></div></section>
+        <svg class="arrows" id="arrows-run" aria-hidden="true"></svg>
+        <div class="arrow-labels" id="arrow-labels-run" aria-hidden="true"></div>
+      </div>
+      <div class="results" id="runs-run"></div>
+    </section>
+  </div>
+
+  <section class="selection" id="selection" aria-labelledby="heading-selection">
+    <h2 id="heading-selection">Selection</h2>
+    <p id="selection-text" aria-live="polite"></p>
+    <div class="selection-actions" id="selection-actions" hidden>
+      <button type="button" id="widen" title="Select the piece that encloses this one" hidden>Widen selection</button>
+      <button type="button" id="clear" hidden>Clear selection</button>
+    </div>
+  </section>
+  <footer class="page-foot">
+    <p>This page shows the compilation scheme for MacoCaml, extracted from a certified Rocq compiler that models the scheme.</p>
+  </footer>
+</main>
+
+</body>
+</html>
